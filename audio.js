@@ -148,7 +148,7 @@ class GameAudio {
       this.timer = null;
     }
     this.mode = mode;
-    this.stepDur = mode === 'boss' ? 0.15 : STEP;
+    this.stepDur = mode === 'boss' ? 0.15 : mode === 'forest' ? 0.2 : mode === 'jungle' ? 0.18 : mode === 'village' ? 0.19 : STEP;
     const now = this.ctx.currentTime;
     this.music.gain.cancelScheduledValues(now);
     this.music.gain.setValueAtTime(0.0001, now);
@@ -179,6 +179,9 @@ class GameAudio {
 
   playStep(step, t) {
     if (this.mode === 'boss') return this.playBossStep(step, t);
+    if (this.mode === 'forest') return this.playForestStep(step, t);
+    if (this.mode === 'jungle') return this.playJungleStep(step, t);
+    if (this.mode === 'village') return this.playVillageStep(step, t);
     const bar = Math.floor(step / 8) % 4;
     const i = step % 8;
     const loop = Math.floor(step / 32);
@@ -244,6 +247,77 @@ class GameAudio {
       this.tone(t, 220, 110, 0.08, 'triangle', 0.14, m);
     }
     this.noise(t, 0.03, 0.08, 'highpass', 7500, m);
+  }
+
+  // Pista del bosque: luminosa, en Do mayor
+  playForestStep(step, t) {
+    const bar = Math.floor(step / 8) % 4;
+    const i = step % 8;
+    const m = this.music;
+    const roots = [130.81, 98, 110, 87.31];
+    const chords = [
+      [261.63, 329.63, 392],
+      [196, 246.94, 293.66],
+      [220, 261.63, 329.63],
+      [174.61, 220, 261.63],
+    ];
+    const melody = [
+      [659.25, 0, 783.99, 0, 880, 783.99, 659.25, 0],
+      [587.33, 0, 783.99, 0, 987.77, 783.99, 587.33, 0],
+      [659.25, 0, 880, 0, 1046.5, 880, 659.25, 0],
+      [698.46, 0, 880, 0, 1046.5, 880, 698.46, 0],
+    ];
+    if (i % 2 === 0) this.tone(t, i === 4 ? roots[bar] * 2 : roots[bar], 0, this.stepDur * 1.6, 'triangle', 0.28, m);
+    this.tone(t, chords[bar][[0, 1, 2, 1, 0, 1, 2, 1][i]], 0, 0.14, 'square', 0.04, m);
+    if (melody[bar][i]) this.tone(t, melody[bar][i], 0, 0.3, 'triangle', 0.09, m);
+    if (i === 0 || i === 4) this.tone(t, 130, 45, 0.14, 'sine', 0.4, m);
+    if (i === 6) this.noise(t, 0.1, 0.12, 'bandpass', 1800, m);
+    if (i % 2 === 1) this.noise(t, 0.035, 0.07, 'highpass', 7000, m);
+  }
+
+  // Pista de la jungla: tambores tribales y flauta en La menor pentatónica
+  playJungleStep(step, t) {
+    const bar = Math.floor(step / 8) % 4;
+    const i = step % 8;
+    const m = this.music;
+    const roots = [110, 110, 98, 82.41];
+    const melody = [
+      [440, 0, 523.25, 0, 587.33, 523.25, 0, 440],
+      [659.25, 0, 587.33, 0, 523.25, 0, 440, 0],
+      [392, 0, 440, 523.25, 0, 587.33, 0, 523.25],
+      [440, 0, 392, 0, 329.63, 0, 392, 440],
+    ];
+    if (i === 0 || i === 4) this.tone(t, roots[bar], 0, this.stepDur * 3.5, 'triangle', 0.3, m);
+    if (i === 6) this.tone(t, roots[bar] * 1.5, 0, this.stepDur * 1.5, 'triangle', 0.18, m);
+    if (i === 0 || i === 3 || i === 6) this.tone(t, 110, 55, 0.18, 'sine', 0.55, m); // tom grave
+    if (i === 2 || i === 5) this.tone(t, 170, 95, 0.12, 'sine', 0.4, m); // tom medio
+    if (melody[bar][i]) this.tone(t, melody[bar][i], 0, 0.3, 'triangle', 0.1, m);
+    this.noise(t, 0.03, 0.06, 'highpass', 6500, m);
+  }
+
+  // Pista de la aldea: laúd en Re dórico con tambor sordo (tensa, pero con aire de folk)
+  playVillageStep(step, t) {
+    const bar = Math.floor(step / 8) % 4;
+    const i = step % 8;
+    const m = this.music;
+    const roots = [73.42, 87.31, 65.41, 73.42];
+    const chords = [
+      [293.66, 349.23, 440],
+      [349.23, 440, 523.25],
+      [261.63, 329.63, 392],
+      [293.66, 369.99, 440],
+    ];
+    const melody = [
+      [587.33, 0, 698.46, 587.33, 0, 523.25, 587.33, 0],
+      [698.46, 0, 659.25, 0, 587.33, 523.25, 0, 440],
+      [523.25, 0, 587.33, 659.25, 0, 587.33, 0, 523.25],
+      [587.33, 0, 440, 0, 493.88, 0, 587.33, 0],
+    ];
+    if (i === 0 || i === 4) this.tone(t, roots[bar], 0, this.stepDur * 3, 'triangle', 0.3, m);
+    this.tone(t, chords[bar][[0, 1, 2, 1, 0, 1, 2, 1][i]], 0, 0.16, 'square', 0.045, m); // arpegio a lo laúd
+    if (melody[bar][i]) this.tone(t, melody[bar][i], 0, 0.22, 'triangle', 0.1, m);
+    if (i === 0 || i === 3 || i === 6) this.tone(t, 120, 60, 0.16, 'sine', 0.5, m); // tambor sordo
+    if (i === 2 || i === 6) this.noise(t, 0.08, 0.1, 'bandpass', 1500, m);
   }
 
   // ---------- Efectos nuevos ----------
@@ -358,6 +432,54 @@ class GameAudio {
     const t = this.ctx.currentTime;
     this.noise(t, 0.4, 0.25, 'highpass', 2000);
     this.tone(t, 400, 80, 0.35, 'sawtooth', 0.12);
+  }
+
+  crash() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.5, 0.35, 'lowpass', 900);
+    this.tone(t, 120, 35, 0.4, 'sine', 0.35);
+    this.noise(t + 0.05, 0.25, 0.15, 'bandpass', 2200);
+  }
+
+  wind() {
+    if (!this.ctx) return;
+    this.noise(this.ctx.currentTime, 2.4, 0.1, 'highpass', 1500);
+  }
+
+  freezeShot() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 1300, 600, 0.2, 'triangle', 0.09);
+    this.noise(t, 0.15, 0.08, 'highpass', 5000);
+  }
+
+  freeze() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.35, 0.18, 'bandpass', 4200);
+    this.tone(t, 1500, 300, 0.4, 'triangle', 0.1);
+  }
+
+  thaw() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.3, 0.22, 'highpass', 3500);
+    this.tone(t, 900, 200, 0.2, 'square', 0.06);
+  }
+
+  thud() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.3, 0.3, 'lowpass', 500);
+    this.tone(t, 90, 35, 0.3, 'sine', 0.4);
+  }
+
+  slash() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.12, 0.14, 'highpass', 3000);
+    this.tone(t, 900, 300, 0.1, 'sawtooth', 0.06);
   }
 
   spit() {

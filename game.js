@@ -7,9 +7,9 @@ const WORLD_W = 11000;
 const GROUND_Y = 520;
 
 // Arena del jefe (la cámara se fija aquí cuando aparece)
-const ARENA_L = 9900;
-const ARENA_R = 10700;
-const GOAL_X = ARENA_R - 90;
+let ARENA_L = 9900; // se reasignan en GameScene.init() según la etapa (cfg.arena)
+let ARENA_R = 10700;
+let GOAL_X = ARENA_R - 90;
 
 const PLAYER_SPEED = 230;
 const JUMP_SPEED = 520; // salto: ~112 px de alto y ~200 px de largo
@@ -23,6 +23,113 @@ const BOOST_MS = 5000;
 const BOOST_SPEED = 400;
 
 const BOSS_HP = 40;
+const WOLF_HP = 50;
+const KING_HP = 60;
+const TITAN_HP = 70;
+const ALLY_HP = 8; // vida del aldeano aliado
+const ALLY_DMG = 2; // daño base de su espada (+1 por mejora, máx. 2 mejoras)
+const ALLY_ARMOR = 4; // corazones de armadura que le da un escudo
+const FREEZE_MS = 1500; // cuánto dura congelado el jugador (disparo helado del zombi rojo, etapa 3)
+
+// Etapas. Todas comparten la misma geometría (WORLD_W, arena del jefe, portal); cambia el tema visual,
+// la música, el jefe, si hay mentor/guardián y si empieza con la caída del cielo.
+const STAGES = {
+  1: {
+    title: 'ETAPA 1\nLas rocas',
+    music: 'normal',
+    mentor: true,
+    intro: null,
+    boss: 'zombie',
+    arena: { l: 9900, r: 10700 },
+    birds: false,
+    event: null,
+    hpBonus: 0, // golpes extra que aguantan los enemigos normales (+1 por etapa)
+    zombieSkin: '', // prefijo de las texturas de zombi ('p' = con hojas y enredaderas)
+    frost: false, // zombis rojos que congelan
+    gorillas: false, // gorilas que se lanzan de los árboles
+    arenaProps: false, // troncos y plataformas en la arena del jefe
+    next: 2,
+    theme: {
+      sky: 'sky', far: 'mtnFar', mid: 'mtnMid', ground: 'ground', obs: ['obs0', 'obs1'], pit: 0x05060f, clouds: false,
+      decor: [{ keys: ['rock0', 'rock1', 'rock2'], count: 100, scale: [0.6, 1.5], depth: -4 }],
+    },
+  },
+  2: {
+    title: 'ETAPA 2\nEl bosque',
+    music: 'forest',
+    mentor: false,
+    intro: 'fall',
+    boss: 'wolf',
+    arena: { l: 9300, r: 10800 }, // arena ancha (1500 px) con troncos y plataformas
+    birds: true, // pájaros zombis que disparan hacia abajo
+    event: { x: 5600 }, // emboscada: aguanta 3 s hasta que llegue el mentor
+    hpBonus: 1,
+    zombieSkin: '',
+    frost: false,
+    gorillas: false,
+    arenaProps: true,
+    next: 3,
+    theme: {
+      sky: 'skyDay', far: 'hillsFar', mid: 'treesMid', ground: 'grass', obs: ['stump0', 'stump1'], pit: 0x1b120d, clouds: true,
+      decor: [
+        { keys: ['tree0', 'tree1'], count: 70, scale: [0.8, 1.35], depth: -4.5 },
+        { keys: ['bush0', 'bush1'], count: 80, scale: [0.7, 1.3], depth: -4 },
+      ],
+    },
+  },
+  3: {
+    title: 'ETAPA 3\nLa jungla',
+    music: 'jungle',
+    mentor: false,
+    intro: null,
+    boss: 'gorilla',
+    arena: { l: 9300, r: 10800 },
+    birds: true,
+    event: null,
+    hpBonus: 2,
+    zombieSkin: 'p',
+    frost: true,
+    gorillas: true,
+    arenaProps: true,
+    next: 4,
+    theme: {
+      sky: 'skyJungle', far: 'hillsJungle', mid: 'vinesMid', ground: 'jungleGround', obs: ['root0', 'root1'], pit: 0x0b1a10, clouds: false,
+      decor: [
+        { keys: ['tree2', 'tree3'], count: 80, scale: [0.9, 1.4], depth: -4.5 },
+        { keys: ['fern', 'bush2'], count: 90, scale: [0.8, 1.4], depth: -4 },
+      ],
+    },
+  },
+  4: {
+    title: 'ETAPA 4\nLa aldea',
+    music: 'village',
+    mentor: false,
+    intro: null,
+    boss: 'titan',
+    arena: { l: 9300, r: 10800 },
+    birds: false,
+    event: null,
+    hpBonus: 3,
+    zombieSkin: '',
+    frost: false,
+    gorillas: false,
+    arenaProps: true,
+    ally: true, // una casa guarda a un aldeano con espada que se une a ti
+    corrupted: true, // tercer enemigo: hombres corrompidos que atacan a saltos con espada
+    villagers: true, // aldeanos buenos que deambulan (y huyen de los zombis)
+    next: null,
+    theme: {
+      sky: 'skyVillage', far: 'hillsVillage', mid: 'townMid', ground: 'cobble', obs: ['barrel', 'crates'], pit: 0x120a0a, clouds: false,
+      decor: [
+        { keys: ['tree0', 'tree1'], count: 20, scale: [0.8, 1.2], depth: -4.8 },
+        { keys: ['cottage0', 'cottage1'], count: 30, scale: [0.95, 1.25], depth: -4.6 },
+        { keys: ['lamp'], count: 30, scale: [1, 1], depth: -4.3 },
+        { keys: ['fence'], count: 50, scale: [0.9, 1.1], depth: -4.2 },
+        { keys: ['hay'], count: 30, scale: [0.8, 1.2], depth: -4 },
+      ],
+    },
+  },
+};
 
 // Misión opcional: mentor enjaulado + guardián (zona sin agujeros ni rocas alrededor de CAGE_X)
 const CAGE_X = 5600;
@@ -79,6 +186,20 @@ class BootScene extends Phaser.Scene {
       frameRate: 6,
       repeat: -1,
     });
+    this.anims.create({ key: 'wolf-run', frames: seq(['wolf0', 'wolf1', 'wolf2', 'wolf1']), frameRate: 9, repeat: -1 });
+    walk('pzombie-walk', 'pzombie', 5);
+    walk('pbrute-walk', 'pbrute', 4);
+    walk('gorilla-walk', 'gorilla', 6);
+    walk('king-walk', 'kingGorilla', 4);
+    walk('corr-walk', 'corr', 6);
+    walk('titan-walk', 'titan', 3);
+    walk('ally-walk', 'ally', 8);
+    walk('ally-walk-a', 'allyA', 8); // con armadura
+    [0, 1, 2].forEach((v) => {
+      walk(`vill${v}-walk`, `vill${v}`, 6);
+      this.anims.create({ key: `vill${v}-wave`, frames: [{ key: `vill${v}w` }, { key: `vill${v}0` }], frameRate: 3, repeat: -1 });
+    });
+    this.anims.create({ key: 'bird-fly', frames: seq(['zbird0', 'zbird1', 'zbird2', 'zbird1']), frameRate: 8, repeat: -1 });
     this.scene.start('title');
   }
 }
@@ -89,39 +210,119 @@ class TitleScene extends Phaser.Scene {
     super('title');
   }
 
+  // Menú: MODO COMPLETO (etapas 1 → 3 seguidas, conservando poderes) o ELEGIR ETAPA (una sola, desde cero).
   create() {
-    // La imagen es 1200x670: se ajusta al ancho (800x447) y queda centrada arriba, con el texto debajo
+    // La imagen es 1200x670: se ajusta al ancho (800x447) y queda centrada arriba, con el menú debajo
     this.add.image(W / 2, 262, 'cover').setDisplaySize(W, Math.round((W * 670) / 1200));
 
-    const prompt = this.add
-      .text(W / 2, 520, 'Pulsa ESPACIO o haz clic para comenzar', {
-        fontSize: '26px', color: '#ffee58', stroke: '#000000', strokeThickness: 5,
-      })
-      .setOrigin(0.5);
-    this.tweens.add({ targets: prompt, alpha: 0.25, duration: 650, yoyo: true, repeat: -1 });
+    this.view = 'main'; // main | stages
+    this.mainIdx = 0;
+    this.stageIdx = 0;
+    this.started = false;
 
+    const big = { fontSize: '24px', color: '#b0bec5', stroke: '#000000', strokeThickness: 5 };
+    const small = { fontSize: '16px', color: '#b0bec5', stroke: '#000000', strokeThickness: 4 };
+    this.mainOpts = ['MODO COMPLETO', 'ELEGIR ETAPA'].map((label, i) => {
+      const t = this.add.text(W / 2 + (i ? 170 : -170), 506, label, big).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      t.on('pointerover', () => {
+        if (this.view === 'main') this.setMain(i);
+      });
+      t.on('pointerdown', () => {
+        this.setMain(i);
+        this.confirm();
+      });
+      return t;
+    });
+    const nStages = Object.keys(STAGES).length;
+    this.stageOpts = Object.keys(STAGES).map((k, i) => {
+      const name = STAGES[k].title.split('\n')[1];
+      const t = this.add.text(W / 2 + (i - (nStages - 1) / 2) * 195, 540, `ETAPA ${k} · ${name}`, small).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      t.on('pointerover', () => {
+        this.stageIdx = i;
+        this.refresh();
+      });
+      t.on('pointerdown', () => this.start(i + 1, 'single'));
+      return t;
+    });
+    this.desc = this.add.text(W / 2, 540, 'Las 3 etapas seguidas, conservando tus poderes', small).setOrigin(0.5);
+    this.hint = this.add.text(W / 2, 566, '', { fontSize: '13px', color: '#78909c' }).setOrigin(0.5);
     this.add
-      .text(W / 2, 562, '← → / A D mover    W / Z saltar    ↑ entrar a casas y abrir baúles\nESPACIO / X / J magia    SHIFT turbo    Q onda de choque    M sonido', {
-        fontSize: '14px', color: '#b0bec5', align: 'center', lineSpacing: 2,
+      .text(W / 2, 588, '← → / A D mover   W / Z saltar   ↑ puertas y baúles   ESPACIO / X / J magia (↑ ↓ apuntan)   SHIFT turbo   Q onda   M sonido', {
+        fontSize: '11px', color: '#78909c',
       })
       .setOrigin(0.5);
+    this.refresh();
 
-    let started = false;
-    const start = () => {
-      if (started) return;
-      started = true;
-      sfx.resume();
-      this.scene.start('game');
-    };
-    this.input.keyboard.on('keydown-SPACE', start);
-    this.input.keyboard.on('keydown-ENTER', start);
-    this.input.once('pointerdown', start);
+    const kb = this.input.keyboard;
+    ['LEFT', 'A'].forEach((k) => kb.on('keydown-' + k, () => this.move(-1)));
+    ['RIGHT', 'D'].forEach((k) => kb.on('keydown-' + k, () => this.move(1)));
+    ['ENTER', 'SPACE'].forEach((k) => kb.on('keydown-' + k, () => this.confirm()));
+    ['UP', 'ESC'].forEach((k) => kb.on('keydown-' + k, () => this.back()));
+    ['ONE', 'TWO', 'THREE', 'FOUR'].forEach((k, i) => kb.on('keydown-' + k, () => this.start(i + 1, 'single'))); // atajo: etapa directa
+  }
+
+  setMain(i) {
+    this.mainIdx = i;
+    this.refresh();
+  }
+
+  move(d) {
+    if (this.view === 'main') this.mainIdx = Phaser.Math.Clamp(this.mainIdx + d, 0, 1);
+    else this.stageIdx = Phaser.Math.Clamp(this.stageIdx + d, 0, Object.keys(STAGES).length - 1);
+    this.refresh();
+  }
+
+  confirm() {
+    sfx.resume();
+    if (this.view === 'main') {
+      if (this.mainIdx === 0) this.start(1, 'full');
+      else {
+        this.view = 'stages';
+        this.refresh();
+      }
+    } else {
+      this.start(this.stageIdx + 1, 'single');
+    }
+  }
+
+  back() {
+    if (this.view !== 'stages') return;
+    this.view = 'main';
+    this.refresh();
+  }
+
+  refresh() {
+    const inStages = this.view === 'stages';
+    this.mainOpts.forEach((t, i) => t.setColor(i === this.mainIdx ? '#ffee58' : '#78909c').setScale(i === this.mainIdx && !inStages ? 1.12 : 1));
+    const showStages = this.mainIdx === 1; // al seleccionar "elegir etapa" se muestran las etapas
+    this.stageOpts.forEach((t, i) => t.setVisible(showStages).setColor(inStages && i === this.stageIdx ? '#ffee58' : showStages && i === this.stageIdx ? '#cfd8dc' : '#78909c').setScale(inStages && i === this.stageIdx ? 1.12 : 1));
+    this.desc.setVisible(!showStages);
+    this.hint.setText(inStages ? '← →  elegir etapa     ENTER  empezar     ↑ / ESC  volver     (o pulsa 1 a 4)' : '← →  elegir     ENTER / ESPACIO  aceptar     (o haz clic)');
+  }
+
+  start(stage, mode) {
+    if (this.started) return;
+    this.started = true;
+    sfx.resume();
+    this.scene.start('game', { stage, carry: null, mode });
   }
 }
 
 class GameScene extends Phaser.Scene {
   constructor() {
     super('game');
+  }
+
+  // data: { stage, carry }. carry = lo que se conserva al pasar de etapa (armadura, disparo, onda de choque).
+  init(data) {
+    this.stage = (data && data.stage) || 1;
+    this.startCarry = (data && data.carry) || null;
+    this.mode = (data && data.mode) || 'full'; // full = etapas seguidas; single = una etapa elegida desde el menú
+    this.cfg = STAGES[this.stage];
+    this.theme = this.cfg.theme;
+    ARENA_L = this.cfg.arena.l;
+    ARENA_R = this.cfg.arena.r;
+    GOAL_X = ARENA_R - 90;
   }
 
   create() {
@@ -153,31 +354,66 @@ class GameScene extends Phaser.Scene {
     this.inTransition = false;
     this.t0 = this.time.now;
     this.nextBehind = this.time.now + 6000;
+    if (this.startCarry) {
+      this.armorHp = this.startCarry.armorHp;
+      this.weaponLevel = this.startCarry.weaponLevel;
+      this.hasShockwave = this.startCarry.hasShockwave;
+    }
+    this.inIntro = !!this.cfg.intro; // caída del cielo al empezar la etapa
+    this.mentorSaved = !!(this.startCarry && this.startCarry.mentorSaved); // ¿rescataste al mentor en la etapa 1?
+    this.event = { state: 'idle', startAt: 0, mentorCame: false }; // emboscada: idle | running | done
+    this.nextBird = this.time.now + 9000;
+    this.frozenUntil = 0; // congelado hasta (ms)
+    this.freezeImmuneUntil = 0; // inmune a congelarse otra vez hasta (ms)
+    this.iceBlock = null;
+    this.perches = [];
+    this.ally = null; // aldeano aliado (etapa 4)
+    this.villagers = [];
+    this.intro = { phase: 'fall', until: 0 };
 
     this.physics.world.setBounds(0, 0, WORLD_W, H);
-    this.physics.world.setBoundsCollision(true, true, true, false); // sin suelo en el borde inferior: se puede caer
+    this.physics.world.setBoundsCollision(true, true, false, false); // sin techo (la etapa 2 empieza cayendo del cielo) ni suelo (se puede caer)
 
     // Casas y zonas que deben quedar libres de agujeros, rocas y zombis normales
     this.houseXs = [1700, 2900, 4300, 6900, 8000, 8900].map((b) => b + Phaser.Math.Between(-120, 120));
-    this.freeZones = [[CAGE_X - 520, CAGE_X + 470], ...this.houseXs.map((hx) => [hx - 230, hx + 230])];
+    this.freeZones = [
+      ...(this.cfg.mentor ? [[CAGE_X - 520, CAGE_X + 470]] : []),
+      ...(this.cfg.event ? [[this.cfg.event.x - 450, this.cfg.event.x + 450]] : []),
+      ...this.houseXs.map((hx) => [hx - 230, hx + 230]),
+    ];
 
     this.planLevel();
     this.buildBackground();
     this.buildGround();
     this.buildHouses();
     this.buildMentor();
+    this.platforms = this.physics.add.staticGroup(); // plataformas de un solo sentido (se atraviesan desde abajo)
+    if (this.cfg.arenaProps) this.buildArenaProps();
+    if (this.cfg.gorillas) this.buildPerches();
+    if (this.cfg.villagers) this.buildVillagers();
 
     // Jugador
-    this.player = this.physics.add.sprite(150, 440, 'kidI0').setDepth(2).setCollideWorldBounds(true);
+    this.player = this.physics.add
+      .sprite(150, this.inIntro ? -900 : 440, this.inIntro ? 'kidFall' + (this.armorHp > 0 ? 'A' : '') : 'kidI0')
+      .setDepth(2)
+      .setCollideWorldBounds(true);
     this.player.body.setSize(22, 60).setOffset(15, 4);
+    if (this.inIntro) {
+      this.player.body.maxVelocity.y = 650; // velocidad máxima de caída
+      this.invulnerable = true; // no se puede dañar durante la caída
+    }
 
     // Grupos
     this.bolts = this.physics.add.group({ allowGravity: false });
     this.zombies = this.physics.add.group();
     this.gems = this.physics.add.group();
     this.healItems = this.physics.add.group();
+    this.allyItems = this.physics.add.group(); // raciones, escudos y piedras de afilar para el aldeano
     this.bossShots = this.physics.add.group({ allowGravity: false });
     this.bruteShots = this.physics.add.group({ allowGravity: false });
+    this.birds = this.physics.add.group({ allowGravity: false });
+    this.birdShots = this.physics.add.group({ allowGravity: false });
+    this.boulders = this.physics.add.group(); // con gravedad: las rocas del rey gorila caen en arco
     this.buildObstacles();
 
     // Meta: el portal solo aparece cuando el jefe cae
@@ -192,26 +428,50 @@ class GameScene extends Phaser.Scene {
       this.physics.add.collider(this.zombies, zone);
       this.physics.add.collider(this.gems, zone);
       this.physics.add.collider(this.healItems, zone);
+      this.physics.add.collider(this.allyItems, zone);
+      // sprite/grupo: Phaser puede entregarlos en cualquier orden
+      this.physics.add.collider(this.boulders, zone, (a, c) => this.boulderLands(this.boulders.contains(a) ? a : c));
     });
     this.physics.add.collider(this.player, this.obstacles);
     this.physics.add.collider(this.player, this.pillars);
     this.physics.add.collider(this.zombies, this.pillars);
     this.physics.add.collider(this.bolts, this.pillars, (bolt) => bolt.destroy());
     this.physics.add.collider(this.bruteShots, this.pillars, (shot) => shot.destroy());
+    this.physics.add.collider(this.bossShots, this.pillars, (shot) => shot.destroy());
+    this.physics.add.collider(this.player, this.platforms);
+    // Pájaros zombis: se derriban con disparos (↑ para apuntar arriba); sus disparos y su contacto dañan
+    this.physics.add.overlap(this.bolts, this.birds, (bolt, bird) => this.hitBird(bolt, bird));
+    this.physics.add.overlap(this.player, this.birds, (p, bird) => {
+      if (!bird.dying) this.damagePlayer(1, bird.x);
+    });
+    this.physics.add.overlap(this.player, this.birdShots, (p, shot) => {
+      shot.destroy();
+      this.damagePlayer(1, shot.x);
+    });
     this.physics.add.collider(this.zombies, this.obstacles);
     this.physics.add.collider(this.bolts, this.obstacles, (bolt, rock) => this.hitRock(bolt, rock));
     this.physics.add.overlap(this.bolts, this.zombies, (bolt, z) => this.hitZombie(bolt, z));
     this.physics.add.overlap(this.player, this.zombies, (p, z) => this.hurtPlayer(z));
     this.physics.add.overlap(this.player, this.gems, (p, gem) => this.collectGem(gem));
     this.physics.add.overlap(this.player, this.healItems, (p, item) => this.collectHeal(item));
+    this.physics.add.overlap(this.player, this.allyItems, (p, item) => this.collectAllyItem(item));
     this.physics.add.overlap(this.player, this.bossShots, (p, shot) => {
       shot.destroy();
       this.damagePlayer(1, shot.x);
     });
     // Bolas de fuego de los zombis rojos: dañan al jugador, las rocas las frenan y tus disparos las destruyen
     this.physics.add.overlap(this.player, this.bruteShots, (p, shot) => {
+      const frost = shot.frost;
       shot.destroy();
+      if (this.invulnerable) return;
       this.damagePlayer(1, shot.x);
+      if (frost) this.freezePlayer(); // etapa 3: el disparo del zombi rojo congela
+    });
+    this.physics.add.collider(this.boulders, this.pillars, (rock) => rock.destroy());
+    this.physics.add.overlap(this.player, this.boulders, (p, rock) => {
+      const x = rock.x;
+      rock.destroy();
+      this.damagePlayer(1, x);
     });
     this.physics.add.collider(this.bruteShots, this.obstacles, (shot) => shot.destroy());
     this.physics.add.overlap(this.bolts, this.bruteShots, (bolt, shot) => {
@@ -225,28 +485,57 @@ class GameScene extends Phaser.Scene {
     this.spawnList = [];
     for (let x = 1000; x < ARENA_L - 500; x += Phaser.Math.Between(380, 620)) {
       if (this.freeZones.some(([a, b]) => x > a && x < b)) continue; // zonas del guardián y de las casas: sin zombis normales
-      this.spawnList.push({ x, brute: x > 2800 && Math.random() < 0.2 });
+      const corrupted = !!this.cfg.corrupted && Math.random() < 0.35; // etapa 4: hombres corrompidos mezclados con los zombis
+      this.spawnList.push({ x, brute: !corrupted && x > 2800 && Math.random() < 0.2, corrupted });
       if (Math.random() < 0.3) this.spawnList.push({ x: x + 70, brute: false });
     }
     this.nextSpawn = 0;
 
     // Cámara: el jugador se ve a la izquierda para mostrar lo que viene
-    this.cameras.main.setBounds(0, 0, WORLD_W, H);
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1, -100, 0);
+    if (this.inIntro) {
+      // durante la caída la cámara puede subir por encima del mapa; se restablece al terminar la intro
+      this.cameras.main.setBounds(0, -1000, WORLD_W, H + 1000);
+      this.cameras.main.startFollow(this.player, true, 0.1, 0.25, -100, 0);
+    } else {
+      this.cameras.main.setBounds(0, 0, WORLD_W, H);
+      this.cameras.main.startFollow(this.player, true, 0.1, 0.1, -100, 0);
+    }
 
     // Controles
     this.cursors = this.input.keyboard.createCursorKeys();
     this.keys = this.input.keyboard.addKeys('W,A,D,SPACE,X,J,SHIFT,E,Q,Z');
     this.input.keyboard.on('keydown-R', () => {
-      if (this.state === 'won' || this.state === 'lost') this.scene.restart();
+      if (this.state === 'lost') this.restartStage();
+      else if (this.state === 'won') {
+        // modo completo y última etapa: vuelve a empezar desde la 1; en el resto repite la misma etapa
+        const again = this.mode === 'full' && !this.cfg.next ? 1 : this.stage;
+        this.scene.restart({ stage: again, carry: null, mode: this.mode });
+      }
     });
+    ['T', 'ESC'].forEach((k) =>
+      this.input.keyboard.on('keydown-' + k, () => {
+        if (this.state === 'won' || this.state === 'lost') {
+          sfx.stopMusic();
+          this.scene.start('title');
+        }
+      })
+    );
+    const goNext = () => {
+      if (this.state === 'won' && this.cfg.next && this.mode === 'full') this.scene.restart({ stage: this.cfg.next, carry: this.nextCarry, mode: 'full' });
+    };
+    this.input.keyboard.on('keydown-ENTER', goNext);
+    this.input.keyboard.on('keydown-SPACE', goNext);
     this.input.keyboard.on('keydown-M', () => sfx.toggleMute());
     this.input.keyboard.on('keydown', () => sfx.resume());
     this.input.on('pointerdown', () => sfx.resume());
 
-    sfx.startMusic('normal'); // si venía de la pista del jefe, vuelve a la normal
+    sfx.startMusic(this.cfg.music); // si venía de otra pista (jefe), vuelve a la de la etapa
     this.initMissions();
     this.buildHud();
+    if (this.hasShockwave) this.powerText.setVisible(true);
+    if (this.inIntro) sfx.wind();
+    else this.toast(this.cfg.title, '#ffffff', 2200);
+    if (this.cfg.ally) this.time.delayedCall(2600, () => this.toast('Un aldeano con espada te espera\nen la primera casa', '#ffee58', 3000, 175));
   }
 
   // ---------- Diseño del nivel ----------
@@ -291,18 +580,35 @@ class GameScene extends Phaser.Scene {
 
   // ---------- Construcción del escenario ----------
   buildBackground() {
-    this.add.image(0, 0, 'sky').setOrigin(0).setScrollFactor(0).setDepth(-30);
-    this.far = this.add.tileSprite(0, 220, W, 300, 'mtnFar').setOrigin(0).setScrollFactor(0).setDepth(-20);
-    this.mid = this.add.tileSprite(0, 260, W, 260, 'mtnMid').setOrigin(0).setScrollFactor(0).setDepth(-10);
-    for (let i = 0; i < 100; i++) {
-      const x = Phaser.Math.Between(0, WORLD_W);
-      if (this.inHole(x, 40)) continue;
-      this.add
-        .image(x, GROUND_Y + 4, 'rock' + Phaser.Math.Between(0, 2))
-        .setOrigin(0.5, 1)
-        .setScale(Phaser.Math.FloatBetween(0.6, 1.5))
-        .setDepth(-4);
+    const th = this.theme;
+    this.add.image(0, 0, th.sky).setOrigin(0).setScrollFactor(0).setDepth(-30);
+    if (th.clouds) {
+      // nubes con parallax en x e y: durante la caída se ven pasar hacia arriba
+      for (let i = 0; i < 40; i++) {
+        this.add
+          .image(Phaser.Math.Between(-200, 3600), Phaser.Math.Between(-600, 230), 'cloud' + Phaser.Math.Between(0, 1))
+          .setScrollFactor(0.25, 0.6)
+          .setDepth(-25)
+          .setAlpha(0.9);
+      }
     }
+    this.far = this.add.tileSprite(0, 220, W, 300, th.far).setOrigin(0).setScrollFactor(0).setDepth(-20);
+    this.mid = this.add.tileSprite(0, 260, W, 260, th.mid).setOrigin(0).setScrollFactor(0).setDepth(-10);
+    if (this.inIntro) {
+      this.far.setAlpha(0); // las colinas aparecen al acercarse al suelo
+      this.mid.setAlpha(0);
+    }
+    th.decor.forEach((d) => {
+      for (let i = 0; i < d.count; i++) {
+        const x = Phaser.Math.Between(0, WORLD_W);
+        if (this.inHole(x, 40)) continue;
+        this.add
+          .image(x, GROUND_Y + 4, Phaser.Utils.Array.GetRandom(d.keys))
+          .setOrigin(0.5, 1)
+          .setScale(Phaser.Math.FloatBetween(d.scale[0], d.scale[1]))
+          .setDepth(d.depth);
+      }
+    });
   }
 
   buildGround() {
@@ -310,14 +616,14 @@ class GameScene extends Phaser.Scene {
     let start = 0;
     this.holes.forEach((h) => {
       this.addGroundSegment(start, h.x);
-      this.add.rectangle(h.x, GROUND_Y, h.w, H - GROUND_Y + 10, 0x05060f).setOrigin(0).setDepth(-6);
+      this.add.rectangle(h.x, GROUND_Y, h.w, H - GROUND_Y + 10, this.theme.pit).setOrigin(0).setDepth(-6);
       start = h.x + h.w;
     });
     this.addGroundSegment(start, WORLD_W);
   }
 
   addGroundSegment(x0, x1) {
-    this.add.tileSprite(x0, GROUND_Y, x1 - x0, 80, 'ground').setOrigin(0).setDepth(-5);
+    this.add.tileSprite(x0, GROUND_Y, x1 - x0, 80, this.theme.ground).setOrigin(0).setDepth(-5);
     const zone = this.add.zone((x0 + x1) / 2, GROUND_Y + 40, x1 - x0, 80);
     this.physics.add.existing(zone, true);
     this.groundZones.push(zone);
@@ -330,7 +636,7 @@ class GameScene extends Phaser.Scene {
     const count = Math.min(n, Math.max(GEMS_NEEDED, Math.round(n * 0.6)));
     const withGem = Phaser.Utils.Array.Shuffle([...Array(n).keys()]).slice(0, count);
     this.obstacleXs.forEach((x, i) => {
-      const rock = this.obstacles.create(x, GROUND_Y, 'obs' + Phaser.Math.Between(0, 1));
+      const rock = this.obstacles.create(x, GROUND_Y, Phaser.Utils.Array.GetRandom(this.theme.obs));
       rock.setOrigin(0.5, 1).setDepth(0).refreshBody();
       rock.hp = ROCK_HP;
       rock.hasGem = withGem.includes(i);
@@ -369,6 +675,7 @@ class GameScene extends Phaser.Scene {
     this.guardUi.forEach((o) => o.setVisible(false));
 
     this.scrollText = hud(this.add.text(16, 134, '', { ...style, fontSize: '18px', color: '#ffd54f' }));
+    this.eventText = hud(this.add.text(W / 2, 104, '', { ...style, fontSize: '30px', color: '#ffee58' })).setOrigin(0.5, 0).setVisible(false);
     this.prompt = this.add
       .text(0, 0, '', { fontSize: '16px', color: '#ffffff', stroke: '#000000', strokeThickness: 4 })
       .setOrigin(0.5).setDepth(60).setVisible(false);
@@ -385,7 +692,7 @@ class GameScene extends Phaser.Scene {
 
     const help = hud(
       this.add
-        .text(W / 2, H - 44, '← → / A D mover    W / Z saltar    ↑ entrar a casas y abrir baúles\nESPACIO / X / J magia    SHIFT turbo (5 gemas)    Q onda de choque    M sonido', {
+        .text(W / 2, H - 44, '← → / A D mover    W / Z saltar    ↑ entrar a casas y abrir baúles\nESPACIO / X / J magia (con ↑ o ↓ apuntas en diagonal)    SHIFT turbo    Q onda    M sonido', {
           fontSize: '14px', color: '#ffffff', stroke: '#000000', strokeThickness: 3, align: 'center', lineSpacing: 2,
         })
         .setOrigin(0.5)
@@ -441,6 +748,10 @@ class GameScene extends Phaser.Scene {
 
     if (this.state !== 'playing') return;
 
+    if (this.inIntro) {
+      this.updateIntro(time);
+      return;
+    }
     if (this.inTransition) {
       this.player.setVelocityX(0); // fundido de entrada/salida de la casa
       return;
@@ -456,10 +767,15 @@ class GameScene extends Phaser.Scene {
       this.guard.setVelocityX(0); // el guardián se queda quieto mientras estamos dentro de una casa
     }
     this.updateZombies(time);
+    this.updateAlly(time);
     if (!this.inHouse) {
       this.updateBoss(time);
       this.updateGuardian(time);
       this.updateMentor();
+      this.updateBirds(time);
+      this.updateEvent(time);
+      this.updatePerches();
+      this.updateVillagers(time);
     }
     this.updatePower(time);
     this.updateBoostHud(time);
@@ -490,9 +806,15 @@ class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: ghost, alpha: 0, duration: 250, onComplete: () => ghost.destroy() });
     }
 
-    const left = this.cursors.left.isDown || this.keys.A.isDown;
-    const right = this.cursors.right.isDown || this.keys.D.isDown;
-    const jump = this.keys.W.isDown || this.keys.Z.isDown; // ↑ se usa para entrar/abrir (updateInteractions)
+    // Congelado: no puedes moverte ni saltar, pero sí disparar
+    const frozen = time < this.frozenUntil;
+    if (this.iceBlock) {
+      if (frozen) this.iceBlock.setPosition(p.x, p.y);
+      else this.thaw();
+    }
+    const left = !frozen && (this.cursors.left.isDown || this.keys.A.isDown);
+    const right = !frozen && (this.cursors.right.isDown || this.keys.D.isDown);
+    const jump = !frozen && (this.keys.W.isDown || this.keys.Z.isDown); // ↑ se usa para entrar/abrir (updateInteractions)
     const onGround = p.body.touching.down || p.body.blocked.down;
 
     if (time >= this.knockUntil) {
@@ -550,10 +872,15 @@ class GameScene extends Phaser.Scene {
   shoot() {
     const dir = this.player.flipX ? -1 : 1;
     const power = this.weaponLevel > 0;
-    const bolt = this.bolts.create(this.player.x + dir * 24, this.player.y - 1, power ? 'boltPower' : 'bolt');
-    bolt.setDepth(3).setFlipX(dir < 0);
+    // Apuntado: con ↑ dispara 60° hacia arriba (pájaros) y con ↓ 45° hacia abajo (desde plataformas)
+    let angle = dir > 0 ? 0 : Math.PI;
+    if (this.cursors.up.isDown) angle = dir > 0 ? -Math.PI / 3 : (-2 * Math.PI) / 3;
+    else if (this.cursors.down.isDown) angle = dir > 0 ? Math.PI / 4 : (3 * Math.PI) / 4;
+    const speed = power ? 700 : 620;
+    const bolt = this.bolts.create(this.player.x + Math.cos(angle) * 24, this.player.y - 1 + Math.sin(angle) * 24, power ? 'boltPower' : 'bolt');
+    bolt.setDepth(3).setRotation(angle);
     bolt.body.setAllowGravity(false);
-    bolt.setVelocityX(dir * (power ? 700 : 620));
+    bolt.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
     bolt.dmg = power ? 2 : 1;
     bolt.pierce = power; // el disparo poderoso atraviesa zombis (pero no jefes, rocas ni pilares)
     bolt.hitSet = power ? new Set() : null;
@@ -607,7 +934,8 @@ class GameScene extends Phaser.Scene {
     // Por delante: según avanzas por el nivel
     while (this.nextSpawn < this.spawnList.length && this.player.x >= this.spawnList[this.nextSpawn].x - 700) {
       const s = this.spawnList[this.nextSpawn++];
-      this.spawnZombie(s.x, s.brute, 1);
+      if (s.corrupted) this.spawnCorrupted(s.x, 1);
+      else this.spawnZombie(s.x, s.brute, 1);
     }
     // Por detrás: de vez en cuando aparece uno justo fuera de pantalla, a tu espalda
     if (time > this.nextBehind) {
@@ -615,7 +943,7 @@ class GameScene extends Phaser.Scene {
       const cam = this.cameras.main;
       const alive = this.zombies.getChildren().filter((z) => !z.dying && z.x < WORLD_W).length;
       const nearCage = this.guardState !== 'dead' && Math.abs(this.player.x - CAGE_X) < 900;
-      if (cam.scrollX > 200 && this.player.x < ARENA_L - 400 && alive < 8 && !nearCage) {
+      if (cam.scrollX > 200 && this.player.x < ARENA_L - 400 && alive < 8 && !nearCage && this.event.state !== 'running') {
         this.spawnZombie(cam.scrollX - 60, Math.random() < 0.12, -1);
       }
     }
@@ -623,12 +951,14 @@ class GameScene extends Phaser.Scene {
 
   spawnZombie(x, brute, dir, opts = {}) {
     if (!opts.raw) x = this.safeX(x, dir); // raw: posición exacta (salas de las casas, fuera del mapa)
-    const z = this.zombies.create(x, GROUND_Y - (brute ? 110 : 70), brute ? 'brute0' : 'zombie0');
+    const kind = this.cfg.zombieSkin + (brute ? 'brute' : 'zombie'); // 'zombie', 'brute', 'pzombie', 'pbrute'
+    const z = this.zombies.create(x, GROUND_Y - (brute ? 110 : 70), kind + '0');
     z.setDepth(1);
     if (brute) z.setScale(1.45);
     z.body.setSize(24, 60).setOffset(10, 4);
     z.brute = brute;
-    z.hp = brute ? 6 : 2;
+    z.walkAnim = kind + '-walk';
+    z.hp = (brute ? 6 : 2) + this.cfg.hpBonus; // cada etapa los enemigos aguantan un golpe más
     z.damage = brute ? 2 : 1;
     z.speed = brute ? Phaser.Math.Between(40, 60) : Phaser.Math.Between(45, 85);
     z.knockUntil = 0;
@@ -645,7 +975,75 @@ class GameScene extends Phaser.Scene {
       if (z.dying || time < z.knockUntil) return;
       const dx = px - z.x;
 
-      // El zombi rojo se detiene, parpadea y lanza una bola de fuego hacia ti
+      // Hombre corrompido: se agacha un instante y salta hacia ti con la espada en alto (más daño en el aire)
+      if (z.corrupt) {
+        const gC = z.body.touching.down || z.body.blocked.down;
+        if (z.airborne && gC && time > z.airUntil) {
+          z.airborne = false;
+          z.damage = 1;
+        }
+        if (z.airborne) {
+          z.setTexture('corrJump');
+          return;
+        }
+        if (z.windupUntil) {
+          z.setVelocityX(0);
+          z.anims.stop();
+          z.setTexture('corr0');
+          z.setTint(Math.floor(time / 70) % 2 ? 0xea80fc : 0xffffff);
+          if (time >= z.windupUntil) {
+            z.windupUntil = 0;
+            z.clearTint();
+            z.setFlipX(dx > 0);
+            z.setVelocity(Math.sign(dx) * 430, -520);
+            z.airborne = true;
+            z.airUntil = time + 200;
+            z.damage = 2;
+            z.nextLeap = time + Phaser.Math.Between(1800, 2800);
+          }
+          return;
+        }
+        const dC = Math.abs(dx);
+        if (time > z.nextLeap && gC && dC > 130 && dC < 380) {
+          z.windupUntil = time + 300;
+          return;
+        }
+      }
+
+      // Gorila: tras caer del árbol te persigue y de vez en cuando da un gran salto hacia ti
+      if (z.gorilla) {
+        const groundedG = z.body.touching.down || z.body.blocked.down;
+        if (z.airborne && groundedG && time > z.airUntil) {
+          z.airborne = false;
+          this.cameras.main.shake(160, 0.006);
+          sfx.thud();
+          this.burst(z.x, z.y + 50, 0x8d7a6a, 8);
+        }
+        if (z.airborne) return;
+        if (z.windupUntil) {
+          z.setVelocityX(0);
+          z.anims.stop();
+          z.setTexture('gorilla0');
+          z.setTint(Math.floor(time / 80) % 2 ? 0xffcc80 : 0xffffff);
+          if (time >= z.windupUntil) {
+            z.windupUntil = 0;
+            z.clearTint();
+            z.setFlipX(dx > 0);
+            z.setVelocity(Math.sign(dx) * 340, -640);
+            z.airborne = true;
+            z.airUntil = time + 250;
+            z.nextLeap = time + Phaser.Math.Between(2600, 3800);
+          }
+          return;
+        }
+        const distG = Math.abs(dx);
+        if (time > z.nextLeap && groundedG && distG > 150 && distG < 430) {
+          z.windupUntil = time + 350;
+          return;
+        }
+      }
+
+      // El zombi rojo se detiene, parpadea y lanza una bola de fuego (en la etapa 3, de hielo) hacia ti
       if (z.brute) {
         if (z.windupUntil) {
           z.setVelocityX(0);
@@ -670,7 +1068,7 @@ class GameScene extends Phaser.Scene {
       if (Math.abs(dx) < 650) {
         z.setVelocityX(Math.sign(dx) * z.speed);
         z.setFlipX(dx > 0); // el sprite original mira a la izquierda
-        z.anims.play(z.brute ? 'brute-walk' : 'zombie-walk', true);
+        z.anims.play(z.walkAnim, true);
         // si choca con una roca, salta
         const blocked = z.body.blocked.left || z.body.blocked.right || z.body.touching.left || z.body.touching.right;
         if (blocked && (z.body.touching.down || z.body.blocked.down)) z.setVelocityY(-430);
@@ -686,19 +1084,27 @@ class GameScene extends Phaser.Scene {
     const ox = z.x + dir * 40;
     const oy = z.y - 25;
     const angle = Math.atan2(p.y - oy, p.x - ox);
-    const shot = this.bruteShots.create(ox, oy, 'bruteShot').setDepth(3);
+    const frost = this.cfg.frost; // etapa 3: bola de hielo que congela
+    const shot = this.bruteShots.create(ox, oy, frost ? 'frostShot' : 'bruteShot').setDepth(3);
+    shot.frost = frost;
     shot.body.setAllowGravity(false);
-    shot.body.setCircle(7, 3, 3);
+    shot.body.setCircle(frost ? 8 : 7, 3, 3);
     shot.setVelocity(Math.cos(angle) * 260, Math.sin(angle) * 260);
-    sfx.spit();
+    if (frost) sfx.freezeShot();
+    else sfx.spit();
     this.time.delayedCall(3000, () => shot.destroy());
   }
 
   // ---------- Casas ----------
   buildHouses() {
     // Recompensas de los baúles (una por casa): 3 pergaminos y 1 armadura garantizados; el resto, al azar
-    const extras = Array.from({ length: this.houseXs.length - SCROLLS_NEEDED - 1 }, () => Phaser.Utils.Array.GetRandom(['scroll', 'heal', 'heal', 'gems']));
-    const rewards = Phaser.Utils.Array.Shuffle(['scroll', 'scroll', 'scroll', 'armor', ...extras]);
+    // (si ya conservas el disparo poderoso de la etapa anterior, no hacen falta pergaminos)
+    const base = [...Array(this.weaponLevel > 0 ? 0 : SCROLLS_NEEDED).fill('scroll'), 'armor', ...(this.cfg.ally ? ['allyItem'] : [])];
+    const pool = (this.weaponLevel > 0 ? ['heal', 'heal', 'gems', 'gems', 'armor'] : ['scroll', 'heal', 'heal', 'gems']).concat(this.cfg.ally ? ['allyItem'] : []);
+    const slots = this.houseXs.length - (this.cfg.ally ? 1 : 0);
+    const extras = Array.from({ length: Math.max(0, slots - base.length) }, () => Phaser.Utils.Array.GetRandom(pool));
+    const rewards = Phaser.Utils.Array.Shuffle([...base, ...extras]);
+    if (this.cfg.ally) rewards.unshift('ally'); // etapa 4: el aldeano está siempre en la primera casa (houseXs va de izquierda a derecha)
 
     this.houses = this.houseXs.map((x, i) => {
       const L = ROOM_BASE + i * ROOM_STEP;
@@ -715,7 +1121,16 @@ class GameScene extends Phaser.Scene {
       [480, 920].forEach((dx) => this.add.image(L + dx, GROUND_Y, 'shelf').setOrigin(0.5, 1).setDepth(-7));
       this.add.image(h.doorX, GROUND_Y, 'doorIn').setOrigin(0.5, 1).setDepth(-7);
       this.add.image(h.chestX, GROUND_Y - 1, 'rug').setOrigin(0.5, 1).setDepth(-6);
-      h.chest = this.add.image(h.chestX, GROUND_Y, 'chest').setOrigin(0.5, 1).setDepth(0.5);
+      if (h.reward === 'ally') {
+        // en vez de baúl, hay un aldeano que espera a que le hables
+        h.chest = this.add.image(h.chestX, GROUND_Y, 'ally0').setOrigin(0.5, 1).setFlipX(true).setDepth(0.5);
+        this.tweens.add({ targets: h.chest, scaleY: 1.03, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        // señal sobre la puerta de la casa del aldeano
+        h.marker = this.add.text(x, GROUND_Y - 205, '!', { fontSize: '34px', color: '#ffee58', stroke: '#000000', strokeThickness: 6 }).setOrigin(0.5).setDepth(5);
+        this.tweens.add({ targets: h.marker, y: h.marker.y - 10, duration: 500, yoyo: true, repeat: -1 });
+      } else {
+        h.chest = this.add.image(h.chestX, GROUND_Y, 'chest').setOrigin(0.5, 1).setDepth(0.5);
+      }
 
       const zone = this.add.zone(L + ROOM_W / 2, GROUND_Y + 40, ROOM_W, 80);
       this.physics.add.existing(zone, true);
@@ -742,7 +1157,10 @@ class GameScene extends Phaser.Scene {
     } else {
       const h = this.inHouse;
       if (Math.abs(p.x - h.doorX) < 45) target = { x: h.doorX, y: GROUND_Y - 112, label: '↑ Salir', act: () => this.exitHouse(h) };
-      else if (!h.chestOpened && Math.abs(p.x - h.chestX) < 55) target = { x: h.chestX, y: GROUND_Y - 62, label: '↑ Abrir baúl', act: () => this.openChest(h) };
+      else if (!h.chestOpened && Math.abs(p.x - h.chestX) < 55) {
+        const ally = h.reward === 'ally';
+        target = { x: h.chestX, y: GROUND_Y - (ally ? 80 : 62), label: ally ? '↑ Hablar' : '↑ Abrir baúl', act: () => (ally ? this.recruitAlly(h) : this.openChest(h)) };
+      }
     }
     if (target) this.prompt.setText(target.label).setPosition(target.x, target.y).setVisible(true);
     else this.prompt.setVisible(false);
@@ -759,6 +1177,7 @@ class GameScene extends Phaser.Scene {
       this.inHouse = h;
       this.setArea(h.roomL, ROOM_W);
       this.player.setPosition(h.roomL + 130, GROUND_Y - 40).setVelocity(0, 0);
+      if (this.ally) this.ally.setPosition(h.roomL + 90, GROUND_Y - 40).setVelocity(0, 0); // el aliado entra contigo
       this.cameras.main.setScroll(h.roomL, 0);
       if (!h.spawned) this.spawnHouseZombies(h);
       this.cameras.main.fadeIn(220, 0, 0, 0);
@@ -776,6 +1195,7 @@ class GameScene extends Phaser.Scene {
       this.inHouse = null;
       this.setArea(0, WORLD_W);
       this.player.setPosition(h.x, GROUND_Y - 40).setVelocity(0, 0);
+      if (this.ally) this.ally.setPosition(h.x - 40, GROUND_Y - 40).setVelocity(0, 0);
       this.cameras.main.setScroll(Phaser.Math.Clamp(h.x - 300, 0, WORLD_W - W), 0);
       this.cameras.main.fadeIn(220, 0, 0, 0);
       this.inTransition = false;
@@ -792,7 +1212,8 @@ class GameScene extends Phaser.Scene {
     const total = normals + reds;
     for (let i = 0; i < total; i++) {
       const x = h.roomL + 600 + (i * (ROOM_W - 900)) / total + Phaser.Math.Between(-40, 40);
-      this.spawnZombie(x, i >= normals, -1, { raw: true });
+      if (this.cfg.corrupted && i < normals && Math.random() < 0.4) this.spawnCorrupted(x, -1, { raw: true });
+      else this.spawnZombie(x, i >= normals, -1, { raw: true });
     }
   }
 
@@ -810,6 +1231,16 @@ class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: icon, y: icon.y - 60, alpha: 0, duration: 1100, onComplete: () => icon.destroy() });
       this.toast(`¡Pergamino encontrado! (${Math.min(this.scrolls, SCROLLS_NEEDED)}/${SCROLLS_NEEDED})`, '#ffd54f', 2200);
       if (this.scrolls >= SCROLLS_NEEDED) this.upgradeWeapon();
+    } else if (reward === 'allyItem') {
+      // ayuda para el aldeano (si sigue vivo y le sirve algo); si no, se convierte en gemas
+      const kind = this.allyItemOptions().length ? Phaser.Utils.Array.GetRandom(this.allyItemOptions()) : null;
+      if (kind) {
+        this.applyAllyItem(kind);
+        this.toast({ ration: '¡Ración para el aldeano!', shield: '¡Escudo para el aldeano!', whet: '¡Piedra de afilar para su espada!' }[kind], '#ffe082', 2400);
+      } else {
+        this.gemCount += 3;
+        this.toast('¡Gemas! +3', '#80deea', 2200);
+      }
     } else if (reward === 'armor') {
       this.equipArmor();
     } else if (reward === 'heal') {
@@ -841,7 +1272,13 @@ class GameScene extends Phaser.Scene {
 
   // Los zombis pueden soltar un corazón (+1); los rojos, una poción (+2). Con poca vida cae más seguido.
   maybeDropHeal(z) {
+    if (z.noDrop) return; // los matados por el mentor no sueltan nada
+    this.maybeDropAllyItem(z);
     const needy = this.hp <= 2 ? 2 : 1;
+    if (z.gorilla) {
+      if (Math.random() < 0.4 * needy) this.dropHeal('potion', z.x, z.y - 20);
+      return;
+    }
     if (z.brute) {
       if (Math.random() < BRUTE_POTION_CHANCE * needy) this.dropHeal('potion', z.x, z.y - 20);
     } else if (Math.random() < HEART_DROP_CHANCE * needy) {
@@ -883,11 +1320,12 @@ class GameScene extends Phaser.Scene {
 
   // ---------- Misiones ----------
   initMissions() {
-    this.missions = [
-      { id: 'rescue', text: 'Libera al mentor (opcional)', done: false },
-      { id: 'scrolls', text: 'Reúne 3 pergaminos (opcional)', done: false },
-      { id: 'boss', text: 'Vence al jefe final', done: false },
-    ];
+    this.missions = [];
+    if (this.cfg.mentor) this.missions.push({ id: 'rescue', text: 'Libera al mentor (opcional)', done: false });
+    if (this.cfg.ally) this.missions.push({ id: 'ally', text: 'Encuentra al aldeano (opcional)', done: false });
+    if (this.weaponLevel === 0) this.missions.push({ id: 'scrolls', text: 'Reúne 3 pergaminos (opcional)', done: false });
+    if (this.cfg.event) this.missions.push({ id: 'ambush', text: this.mentorSaved ? 'Aguanta la emboscada' : 'Sobrevive a la emboscada', done: false });
+    this.missions.push({ id: 'boss', text: { wolf: 'Vence al lobo mutante', gorilla: 'Vence al rey gorila', titan: 'Vence al titán corrompido' }[this.cfg.boss] || 'Vence al jefe final', done: false });
   }
 
   refreshMissions() {
@@ -912,6 +1350,11 @@ class GameScene extends Phaser.Scene {
 
   // ---------- Mentor enjaulado y su guardián (misión opcional) ----------
   buildMentor() {
+    if (!this.cfg.mentor) {
+      this.pillars = this.physics.add.staticGroup(); // vacío: los colliders del juego lo esperan
+      this.guardState = 'dead'; // sin guardián: las lógicas del guardián y del mentor no hacen nada
+      return;
+    }
     this.mentor = this.add.image(CAGE_X, GROUND_Y, 'mentor').setOrigin(0.5, 1).setScale(1.3).setFlipX(true).setDepth(0.5);
     this.cage = this.add.image(CAGE_X, GROUND_Y, 'cage').setOrigin(0.5, 1).setDepth(0.6);
     // Pilares de piedra: frenan las embestidas del guardián (se estrella y queda aturdido)
@@ -1239,6 +1682,12 @@ class GameScene extends Phaser.Scene {
     [...this.obstacles.getChildren()].forEach((r) => {
       if (Math.abs(r.x - cx) < R && Math.abs(r.y - r.displayHeight / 2 - cy) < R) this.damageRock(r, 3);
     });
+    [...this.birds.getChildren()].forEach((b) => {
+      if (!b.dying && dist(b, 30)) this.damageBird(b, 3);
+    });
+    [...this.birdShots.getChildren()].forEach((s) => {
+      if (dist(s, 20)) s.destroy();
+    });
     if (this.boss && this.boss.active && this.bossState !== 'dead' && dist(this.boss, 110)) this.damageBoss(4);
     if (this.guard && this.guard.active && this.guardState === 'alive' && dist(this.guard, 80)) this.damageGuardian(4);
   }
@@ -1252,6 +1701,9 @@ class GameScene extends Phaser.Scene {
     }
     const b = this.boss;
     if (this.bossState === 'dead' || !b.active) return;
+    if (this.cfg.boss === 'wolf') return this.updateWolfBoss(b, time);
+    if (this.cfg.boss === 'gorilla') return this.updateGorillaBoss(b, time);
+    if (this.cfg.boss === 'titan') return this.updateTitanBoss(b, time);
 
     const dx = this.player.x - b.x;
     const dir = Math.sign(dx) || 1;
@@ -1294,6 +1746,1107 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  // ---------- Etapa 4: hombres corrompidos ----------
+  // Más rápidos que un zombi (vida 3 + bonus, daño 1; 2 mientras saltan con la espada); miden ~58 px: se saltan
+  spawnCorrupted(x, dir, opts = {}) {
+    if (!opts.raw) x = this.safeX(x, dir);
+    const z = this.zombies.create(x, GROUND_Y - 70, 'corr0').setDepth(1);
+    z.body.setSize(26, 58).setOffset(9, 6);
+    z.corrupt = true;
+    z.brute = false;
+    z.walkAnim = 'corr-walk';
+    z.hp = 3 + this.cfg.hpBonus;
+    z.damage = 1;
+    z.speed = Phaser.Math.Between(110, 140);
+    z.knockUntil = 0;
+    z.dying = false;
+    z.windupUntil = 0;
+    z.nextShot = Infinity;
+    z.nextLeap = this.time.now + Phaser.Math.Between(1200, 2400);
+    z.airborne = false;
+    return z;
+  }
+
+  // ---------- Etapa 4: aldeano aliado con espada ----------
+  recruitAlly(h) {
+    h.chestOpened = true;
+    h.chest.destroy();
+    if (h.marker) h.marker.destroy();
+    sfx.powerUp();
+    this.burst(h.chestX, GROUND_Y - 40, 0x80deea, 12);
+    this.dialog('Aldeano', '¡Gracias! Solo tengo una espada. Si encuentras raciones,\nescudos o piedras de afilar, tráemelos y mejoraré.', 4800);
+    this.completeMission('ally');
+    this.spawnAlly(h.chestX - 30, GROUND_Y - 40);
+  }
+
+  spawnAlly(x, y) {
+    const a = this.physics.add.sprite(x, y, 'ally0').setDepth(1.8);
+    a.body.setSize(22, 58).setOffset(14, 6);
+    a.hp = ALLY_HP;
+    a.armor = 0; // corazones de armadura (escudo)
+    a.swordLvl = 0; // mejoras de la espada (piedra de afilar), máx. 2
+    a.hurtUntil = 0;
+    a.knockUntil = 0;
+    a.nextAttack = 0;
+    a.atkUntil = 0;
+    a.holeJumpUntil = 0;
+    a.holeJumpVx = 0;
+    this.ally = a;
+    this.groundZones.forEach((zone) => this.physics.add.collider(a, zone));
+    this.physics.add.collider(a, this.obstacles);
+    this.physics.add.collider(a, this.pillars);
+    this.physics.add.collider(a, this.platforms);
+    // sprite suelto + grupo: Phaser entrega primero el sprite
+    this.physics.add.overlap(a, this.zombies, (me, z) => {
+      if (!z.dying) this.hurtAlly(z.damage || 1, z.x);
+    });
+    this.physics.add.overlap(a, this.bossShots, (me, s) => {
+      s.destroy();
+      this.hurtAlly(1, s.x);
+    });
+    this.physics.add.overlap(a, this.bruteShots, (me, s) => {
+      s.destroy();
+      this.hurtAlly(1, s.x);
+    });
+    this.allyBarBg = this.add.rectangle(x, y - 48, 34, 9, 0x000000, 0.6).setDepth(60);
+    this.allyBar = this.add.rectangle(x - 17, y - 50, 34, 4, 0x66bb6a).setOrigin(0, 0.5).setDepth(61); // vida
+    this.allyArmorBar = this.add.rectangle(x - 17, y - 46, 34, 3, 0x64b5f6).setOrigin(0, 0.5).setDepth(61); // armadura
+    this.allyInfo = this.add.text(x, y - 62, '', { fontSize: '13px', color: '#ffd54f', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(61);
+    this.refreshAllyBars();
+  }
+
+  refreshAllyBars() {
+    const a = this.ally;
+    this.allyBar.width = Math.max(0, 34 * (a.hp / ALLY_HP));
+    this.allyArmorBar.width = Math.max(0, 34 * (a.armor / ALLY_ARMOR));
+    this.allyInfo.setText('⚔'.repeat(a.swordLvl)); // una espada por cada mejora
+  }
+
+  hurtAlly(dmg, srcX) {
+    const a = this.ally;
+    const now = this.time.now;
+    if (!a || !a.active || now < a.hurtUntil) return;
+    // la armadura (escudo) absorbe el daño antes que la vida
+    let rest = dmg;
+    if (a.armor > 0) {
+      const absorbed = Math.min(a.armor, rest);
+      a.armor -= absorbed;
+      rest -= absorbed;
+      if (a.armor === 0) {
+        sfx.armorBreak();
+        this.burst(a.x, a.y, 0xb0bec5, 10);
+      }
+    }
+    a.hp -= rest;
+    a.hurtUntil = now + 800;
+    a.knockUntil = now + 250;
+    a.setVelocity((Math.sign(a.x - srcX) || 1) * 250, -200);
+    a.setTintFill(0xffffff);
+    this.time.delayedCall(80, () => a.active && a.clearTint());
+    if (rest === 0) sfx.armorHit();
+    else sfx.hurt();
+    this.refreshAllyBars();
+    if (a.hp <= 0) this.killAlly();
+  }
+
+  killAlly() {
+    const a = this.ally;
+    this.burst(a.x, a.y, 0xa1887f, 14);
+    this.toast('¡El aldeano cayó!', '#ffab91', 2200);
+    a.destroy();
+    this.allyBarBg.destroy();
+    this.allyBar.destroy();
+    this.allyArmorBar.destroy();
+    this.allyInfo.destroy();
+    this.ally = null;
+  }
+
+  // ---------- Objetos de ayuda para el aldeano ----------
+  // ración: +4 de vida · escudo: 4 corazones de armadura · piedra de afilar: espada +1 de daño y más rápida (máx. 2)
+  canUseAllyItem(kind) {
+    const a = this.ally;
+    if (!a || !a.active) return false;
+    return kind === 'ration' ? a.hp < ALLY_HP : kind === 'shield' ? a.armor < ALLY_ARMOR : a.swordLvl < 2;
+  }
+
+  allyItemOptions() {
+    return ['ration', 'ration', 'shield', 'whet'].filter((k) => this.canUseAllyItem(k)); // solo lo que le sirve ahora
+  }
+
+  applyAllyItem(kind) {
+    const a = this.ally;
+    let msg;
+    let color;
+    if (kind === 'ration') {
+      a.hp = Math.min(ALLY_HP, a.hp + 4);
+      sfx.heal();
+      msg = '+4♥';
+      color = '#ff8a80';
+    } else if (kind === 'shield') {
+      a.armor = ALLY_ARMOR;
+      sfx.armorOn();
+      msg = '¡Armadura!';
+      color = '#90caf9';
+    } else {
+      a.swordLvl++;
+      sfx.powerUp();
+      msg = '¡Espada +1!';
+      color = '#ffd54f';
+    }
+    this.burst(a.x, a.y, Phaser.Display.Color.HexStringToColor(color).color, 10);
+    const pop = this.add.text(a.x, a.y - 76, msg, { fontSize: '18px', color, stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5).setDepth(62);
+    this.tweens.add({ targets: pop, y: pop.y - 30, alpha: 0, duration: 900, onComplete: () => pop.destroy() });
+    this.refreshAllyBars();
+  }
+
+  // Los enemigos pueden soltar algo para el aldeano (solo si está vivo y le sirve): corrompidos 20%, rojos 35%, zombis 6%
+  maybeDropAllyItem(z) {
+    if (!this.cfg.ally || !this.ally || !this.ally.active) return;
+    const chance = z.corrupt ? 0.2 : z.brute ? 0.35 : 0.06;
+    if (Math.random() >= chance) return;
+    const options = this.allyItemOptions();
+    if (options.length) this.dropAllyItem(Phaser.Utils.Array.GetRandom(options), z.x, z.y - 20);
+  }
+
+  dropAllyItem(kind, x, y) {
+    const item = this.allyItems.create(x, y, { ration: 'ration', shield: 'shieldItem', whet: 'whetItem' }[kind]).setDepth(2).setBounce(0.4);
+    item.kind = kind;
+    item.setVelocity(Phaser.Math.Between(-90, 90), -280);
+    // desaparece a los ~20 s (parpadea los últimos 4), como los corazones
+    this.time.delayedCall(16000, () => {
+      if (item.active) this.tweens.add({ targets: item, alpha: 0.25, yoyo: true, repeat: 7, duration: 250, onComplete: () => item.destroy() });
+    });
+  }
+
+  // Lo recoges tú, pero se lo das al aldeano: solo se toma si le sirve (si no, queda esperando)
+  collectAllyItem(item) {
+    if (!this.canUseAllyItem(item.kind)) return;
+    this.applyAllyItem(item.kind);
+    item.destroy();
+  }
+
+  // Te sigue, ataca con la espada al enemigo más cercano (y al jefe si está cerca) y se te une al entrar a una casa
+  updateAlly(time) {
+    const a = this.ally;
+    if (!a || !a.active) return;
+    const p = this.player;
+    const b = this.boss;
+    const grounded = a.body.touching.down || a.body.blocked.down;
+    if (Math.abs(a.x - p.x) > 700 || a.y > H + 60) a.setPosition(p.x - 50, p.y).setVelocity(0, 0); // si se queda muy atrás, reaparece contigo
+
+    let target = null;
+    let best = 260;
+    this.zombies.getChildren().forEach((z) => {
+      if (z.dying) return;
+      const d = Math.abs(z.x - a.x);
+      if (d < best && Math.abs(z.y - a.y) < 130) {
+        best = d;
+        target = z;
+      }
+    });
+    if (!target && b && b.active && this.bossState === 'fight' && Math.abs(b.x - a.x) < 320) target = b;
+    if (target && Math.abs(target.x - p.x) > 420) target = null; // no se aleja demasiado de ti
+
+    let v = 0;
+    let facing = a.flipX ? -1 : 1;
+    if (time >= a.knockUntil) {
+      if (target) {
+        const dx = target.x - a.x;
+        facing = Math.sign(dx) || 1;
+        const reach = (target === b ? 110 : 62) + 8 * a.swordLvl;
+        if (Math.abs(dx) > reach) v = facing * 215;
+        else if (time > a.nextAttack) this.allyAttack(a, target, facing, time);
+      } else {
+        const dx = p.x - a.x;
+        if (Math.abs(dx) > 120) {
+          v = Math.sign(dx) * (Math.abs(dx) > 260 ? 260 : 220);
+          facing = Math.sign(dx);
+        }
+      }
+      if (time < a.holeJumpUntil) {
+        a.setVelocityX(a.holeJumpVx); // en pleno salto sobre un agujero: mantiene el impulso
+      } else {
+        a.setVelocityX(v);
+        const blocked = a.body.blocked.left || a.body.blocked.right || a.body.touching.left || a.body.touching.right;
+        if (v && blocked && grounded) a.setVelocityY(-480);
+        // Agujero justo delante: salta con impulso para cruzarlo (miden hasta 130 px; este salto llega a ~260)
+        if (v && grounded) {
+          const dv = Math.sign(v);
+          const hole = this.holes.find((h) => {
+            const ahead = dv > 0 ? h.x - a.x : a.x - (h.x + h.w);
+            return ahead > -10 && ahead < 55;
+          });
+          if (hole) {
+            a.holeJumpVx = dv * 300;
+            a.holeJumpUntil = time + 900;
+            a.setVelocity(a.holeJumpVx, -520);
+          }
+        }
+      }
+      a.setFlipX(facing < 0);
+    }
+
+    const A = a.armor > 0 ? 'A' : ''; // con armadura se ve con casco y peto
+    if (time < a.atkUntil) {
+      a.anims.stop();
+      a.setTexture(`ally${A}Atk`);
+    } else if (v) a.anims.play(A ? 'ally-walk-a' : 'ally-walk', true);
+    else {
+      a.anims.stop();
+      a.setTexture(`ally${A}0`);
+    }
+    this.allyBarBg.setPosition(a.x, a.y - 48);
+    this.allyBar.setPosition(a.x - 17, a.y - 50);
+    this.allyArmorBar.setPosition(a.x - 17, a.y - 46);
+    this.allyInfo.setPosition(a.x, a.y - 62);
+    if (b && b.active && this.bossState !== 'dead' && Math.abs(a.x - b.x) < 95 && Math.abs(a.y - b.y) < 140) this.hurtAlly(2, b.x);
+  }
+
+  allyAttack(a, target, facing, time) {
+    const lvl = a.swordLvl;
+    a.nextAttack = time + 650 - 120 * lvl; // cada mejora ataca más rápido
+    a.atkUntil = time + 220;
+    sfx.slash();
+    const fx = this.add.image(a.x + facing * 38, a.y - 4, 'slash').setDepth(9).setFlipX(facing < 0).setAlpha(0.95).setScale(1 + 0.15 * lvl);
+    if (lvl) fx.setTint([0xffffff, 0xffd54f, 0xe040fb][lvl]);
+    this.tweens.add({ targets: fx, alpha: 0, scale: 1.25 + 0.15 * lvl, duration: 180, onComplete: () => fx.destroy() });
+    if (target === this.boss) this.damageBoss(1 + lvl);
+    else this.damageZombie(target, ALLY_DMG + lvl, facing, 220);
+  }
+
+  // ---------- Etapa 4: aldeanos (buenos): deambulan, saludan y huyen de los zombis; no se pueden dañar ----------
+  buildVillagers() {
+    this.villagers = [];
+    let x = 600;
+    while (x < ARENA_L - 400) {
+      x += Phaser.Math.Between(650, 1000);
+      if (x >= ARENA_L - 400 || this.inHole(x, 320) || this.freeZones.some(([a, b]) => x > a && x < b) || this.obstacleXs.some((ox) => Math.abs(ox - x) < 160)) continue;
+      const v = Phaser.Math.Between(0, 2);
+      const s = this.add.sprite(x, GROUND_Y + 2, `vill${v}0`).setOrigin(0.5, 1).setDepth(0.6);
+      this.villagers.push({ s, v, home: x, dir: 0, nextTurn: 0 });
+    }
+  }
+
+  updateVillagers(time) {
+    const p = this.player;
+    const dt = this.game.loop.delta / 1000;
+    const zs = this.zombies.getChildren();
+    this.villagers.forEach((vl) => {
+      const s = vl.s;
+      const threat = zs.find((z) => !z.dying && Math.abs(z.x - s.x) < 190);
+      let vx = 0;
+      if (threat) vx = Math.sign(s.x - threat.x) * 150;
+      else if (Math.abs(p.x - s.x) < 260) s.setFlipX(p.x < s.x);
+      else {
+        if (time > vl.nextTurn) {
+          vl.nextTurn = time + Phaser.Math.Between(2000, 4500);
+          vl.dir = Phaser.Math.RND.pick([-1, 0, 0, 1]);
+        }
+        vx = vl.dir * 38;
+      }
+      s.x = Phaser.Math.Clamp(s.x + vx * dt, vl.home - 260, vl.home + 260);
+      if (vx) {
+        s.setFlipX(vx < 0);
+        s.anims.play(`vill${vl.v}-walk`, true);
+      } else if (Math.abs(p.x - s.x) < 260) {
+        s.anims.play(`vill${vl.v}-wave`, true);
+      } else {
+        s.anims.stop();
+        s.setTexture(`vill${vl.v}0`);
+      }
+    });
+  }
+
+  // ---------- Jefe de la etapa 4: titán corrompido (espadazo con onda, barrido bajo y llamada de corrompidos) ----------
+  updateTitanBoss(b, time) {
+    const p = this.player;
+    const dx = p.x - b.x;
+    const dir = Math.sign(dx) || 1;
+    const t = time - b.modeStart;
+    const en = b.enraged;
+    const setMode = (m) => this.setBossMode(m, time);
+    const grounded = b.body.touching.down || b.body.blocked.down;
+    const L = ARENA_L + 170;
+    const R = ARENA_R - 170;
+    if (b.mode !== 'slam' && b.mode !== 'sweep' && b.mode !== 'summon') b.setFlipX(dx > 0); // el sprite original mira a la izquierda
+
+    if (this.bossState === 'entering') {
+      b.setVelocityX(-140);
+      b.anims.play('titan-walk', true);
+      if (b.x <= ARENA_R - 230 || time > this.bossEnterUntil) {
+        this.bossState = 'fight';
+        setMode('stalk');
+      }
+      return;
+    }
+    if (this.offTrunk(b, dir)) return;
+
+    switch (b.mode) {
+      case 'stalk': {
+        let v = Math.abs(dx) < 170 ? 0 : dir * (en ? 105 : 78);
+        if ((b.x < L && v < 0) || (b.x > R && v > 0)) v = 0;
+        const sideBlocked = b.body.blocked.left || b.body.blocked.right || b.body.touching.left || b.body.touching.right;
+        if (v && sideBlocked && grounded) b.setVelocity(dir * 240, -700); // salta los troncos
+        else b.setVelocityX(v);
+        if (v) b.anims.play('titan-walk', true);
+        else {
+          b.anims.stop();
+          b.setTexture('titan0');
+        }
+        if (t > (en ? 1200 : 1700)) {
+          const r = Math.random();
+          const corrupted = this.zombies.getChildren().filter((z) => z.corrupt && !z.dying).length;
+          b.nextMove = r < 0.4 ? 'slam' : r < 0.75 ? 'sweep' : corrupted < 4 ? 'summon' : 'slam';
+          b.dirLock = dir;
+          sfx.roar();
+          setMode('windup');
+        }
+        break;
+      }
+
+      case 'windup': // aviso: alza la espada parpadeando
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('titanRaise');
+        b.setFlipX(b.dirLock > 0);
+        if (Math.floor(time / 90) % 2) b.setTint(0xe1bee7);
+        else b.clearTint();
+        if (t > (en ? 600 : 850)) {
+          b.clearTint();
+          b.acted = false;
+          setMode(b.nextMove);
+        }
+        break;
+
+      case 'slam': // espadazo vertical: lanza una onda de corrupción hacia delante (se salta)
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('titanSlam');
+        if (!b.acted) {
+          b.acted = true;
+          this.cameras.main.shake(500, 0.02);
+          sfx.thud();
+          this.titanWave(b);
+          if (en) this.time.delayedCall(550, () => this.bossState === 'fight' && b.active && this.titanWave(b));
+        }
+        if (t > 800) setMode('recover');
+        break;
+
+      case 'sweep': // barrido horizontal a ras de suelo: se salta o se esquiva desde una plataforma
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('titanRaise');
+        if (!b.acted) {
+          b.acted = true;
+          this.titanSweep(b);
+        }
+        if (t > 700) setMode('recover');
+        break;
+
+      case 'summon': // llama a dos hombres corrompidos (máximo 4 a la vez)
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('titanRaise');
+        if (!b.acted) {
+          b.acted = true;
+          this.titanSummon(b);
+        }
+        if (t > 800) setMode('recover');
+        break;
+
+      case 'recover': // tras atacar queda expuesto
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('titan0');
+        if (t > (en ? 600 : 1000)) setMode('stalk');
+        break;
+    }
+  }
+
+  titanWave(b) {
+    const dir = b.dirLock;
+    const w = this.bossShots.create(b.x + dir * 170, GROUND_Y - 22, 'corruptWave').setDepth(3).setFlipX(dir < 0);
+    w.body.setAllowGravity(false);
+    w.body.setSize(30, 36).setOffset(5, 8);
+    w.setVelocityX(dir * (b.enraged ? 480 : 380));
+    this.time.delayedCall(3200, () => w.destroy());
+  }
+
+  titanSweep(b) {
+    const dir = b.dirLock;
+    const cy = GROUND_Y - 30;
+    const arc = this.add.graphics().setDepth(8);
+    arc.lineStyle(16, 0xe1bee7, 0.9);
+    arc.beginPath();
+    if (dir > 0) arc.arc(b.x, cy, 210, -0.6, 0.15, false);
+    else arc.arc(b.x, cy, 210, Math.PI - 0.15, Math.PI + 0.6, false);
+    arc.strokePath();
+    this.tweens.add({ targets: arc, alpha: 0, duration: 320, onComplete: () => arc.destroy() });
+    sfx.slash();
+    this.cameras.main.shake(200, 0.008);
+    const hit = () => {
+      if (this.state !== 'playing' || !b.active) return;
+      const p = this.player;
+      const ahead = (p.x - b.x) * dir;
+      if (ahead > -30 && ahead < 250 && p.body.bottom > GROUND_Y - 60) this.damagePlayer(2, b.x); // si estás en el aire o en una plataforma, no te toca
+    };
+    hit();
+    this.time.delayedCall(140, hit);
+  }
+
+  titanSummon(b) {
+    sfx.roar();
+    this.cameras.main.shake(300, 0.01);
+    [-1, 1].forEach((d) => {
+      const x = Phaser.Math.Clamp(b.x + d * 260, ARENA_L + 60, ARENA_R - 60);
+      this.burst(x, GROUND_Y - 40, 0xd500f9, 12);
+      this.spawnCorrupted(x, d, { raw: true });
+    });
+  }
+
+  // ---------- Congelación (zombi rojo de la etapa 3) ----------
+  freezePlayer() {
+    const now = this.time.now;
+    if (this.state !== 'playing' || now < this.frozenUntil || now < this.freezeImmuneUntil) return;
+    this.frozenUntil = now + FREEZE_MS;
+    this.freezeImmuneUntil = now + FREEZE_MS + 1700; // no se encadena: tras descongelarte tienes un respiro
+    this.player.setTint(0x80d8ff);
+    this.iceBlock = this.add.image(this.player.x, this.player.y, 'iceBlock').setDepth(2.5);
+    sfx.freeze();
+    this.toast('¡CONGELADO!', '#80d8ff', 900, 165);
+  }
+
+  thaw() {
+    const ice = this.iceBlock;
+    this.iceBlock = null;
+    this.frozenUntil = 0;
+    this.burst(ice.x, ice.y, 0xb3e5fc, 14);
+    ice.destroy();
+    sfx.thaw();
+    this.player.clearTint();
+    if (this.boostUntil && this.time.now < this.boostUntil) this.player.setTint(0xb2ebf2);
+  }
+
+  // ---------- Gorilas mutantes: acechan en los árboles y se lanzan cuando te acercas ----------
+  buildPerches() {
+    this.perches = [];
+    for (let x = 1500; x < ARENA_L - 600; x += Phaser.Math.Between(850, 1150)) {
+      if (this.freeZones.some(([a, b]) => x > a - 120 && x < b + 120) || this.inHole(x, 160) || this.obstacleXs.some((ox) => Math.abs(ox - x) < 160)) continue;
+      const tree = this.add.image(x, GROUND_Y + 4, 'tree2').setOrigin(0.5, 1).setDepth(-4.4);
+      const perch = this.add.image(x + 30, GROUND_Y - 150, 'gorilla0').setOrigin(0.5, 1).setScale(1.1).setDepth(-4.3);
+      this.tweens.add({ targets: perch, scaleY: 1.14, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.perches.push({ x, tree, perch, state: 'perched' });
+    }
+  }
+
+  updatePerches() {
+    if (this.bossState !== 'idle') return;
+    const p = this.player;
+    this.perches.forEach((pc) => {
+      if (pc.state !== 'perched' || Math.abs(p.x - pc.x) > 330) return;
+      pc.state = 'dropping';
+      sfx.roar();
+      this.tweens.add({ targets: pc.tree, x: pc.x + 5, duration: 45, yoyo: true, repeat: 6 }); // el árbol tiembla: aviso
+      this.burst(pc.x + 30, GROUND_Y - 190, 0x43a047, 10); // lluvia de hojas
+      this.time.delayedCall(420, () => this.dropGorilla(pc));
+    });
+  }
+
+  dropGorilla(pc) {
+    if (this.state !== 'playing') return;
+    pc.perch.destroy();
+    pc.state = 'done';
+    const dir = Math.sign(this.player.x - pc.x) || 1;
+    this.spawnGorilla(pc.x + 30, GROUND_Y - 215, dir * 230);
+  }
+
+  // Más rápido y fuerte que un zombi (vida 6 + bonus de etapa, daño 2); mide ~70 px: se puede saltar
+  spawnGorilla(x, y, vx) {
+    const z = this.zombies.create(x, y, 'gorilla0').setScale(1.4).setDepth(1);
+    z.body.setSize(40, 50).setOffset(12, 14);
+    z.gorilla = true;
+    z.heavy = true;
+    z.brute = false;
+    z.walkAnim = 'gorilla-walk';
+    z.hp = 6 + this.cfg.hpBonus;
+    z.damage = 2;
+    z.speed = Phaser.Math.Between(105, 130);
+    z.knockUntil = 0;
+    z.dying = false;
+    z.windupUntil = 0;
+    z.nextShot = Infinity;
+    z.nextLeap = this.time.now + 1800;
+    z.airborne = true; // viene cayendo del árbol: al aterrizar sacude el suelo
+    z.airUntil = this.time.now + 400;
+    z.setVelocity(vx, -120);
+    z.setFlipX(vx > 0);
+  }
+
+  // Los jefes son más anchos que los troncos: si aterrizan encima de uno quedan apoyados en él y, con el
+  // jugador cerca, solo dan saltitos sin bajar. Si el cuerpo está en el suelo pero por encima de él, se empuja de lado.
+  offTrunk(b, dir) {
+    const grounded = b.body.touching.down || b.body.blocked.down;
+    if (grounded && b.body.bottom < GROUND_Y - 6) {
+      b.setVelocityX(dir * 240);
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- Jefe de la etapa 3: rey gorila (salta y sacude el suelo con ondas; lanza rocas en arco) ----------
+  updateGorillaBoss(b, time) {
+    const p = this.player;
+    const dx = p.x - b.x;
+    const dir = Math.sign(dx) || 1;
+    const t = time - b.modeStart;
+    const en = b.enraged;
+    const setMode = (m) => this.setBossMode(m, time);
+    const grounded = b.body.touching.down || b.body.blocked.down;
+    const L = ARENA_L + 160;
+    const R = ARENA_R - 160;
+    if (b.mode !== 'pound') b.setFlipX(dx > 0); // el sprite original mira a la izquierda
+
+    if (this.bossState === 'entering') {
+      b.setVelocityX(-150);
+      b.anims.play('king-walk', true);
+      if (b.x <= ARENA_R - 230 || time > this.bossEnterUntil) {
+        this.bossState = 'fight';
+        setMode('stalk');
+      }
+      return;
+    }
+
+    if (this.offTrunk(b, dir)) return; // quedó encima de un tronco: primero baja
+
+    switch (b.mode) {
+      case 'stalk': {
+        let v = Math.abs(dx) < 150 ? 0 : dir * (en ? 125 : 95);
+        if ((b.x < L && v < 0) || (b.x > R && v > 0)) v = 0;
+        const sideBlocked = b.body.blocked.left || b.body.blocked.right || b.body.touching.left || b.body.touching.right;
+        if (v && sideBlocked && grounded) b.setVelocity(dir * 260, -600); // salta el tronco con impulso para no caer encima
+        else b.setVelocityX(v);
+        if (v) b.anims.play('king-walk', true);
+        else {
+          b.anims.stop();
+          b.setTexture('kingGorilla0');
+        }
+        if (t > (en ? 1300 : 1700)) {
+          b.nextMove = Math.random() < 0.55 ? 'pound' : 'throw';
+          sfx.roar();
+          setMode('windup');
+        }
+        break;
+      }
+
+      case 'windup': // aviso: alza los brazos parpadeando
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('kingUp');
+        if (Math.floor(time / 90) % 2) b.setTint(0xffcc80);
+        else b.clearTint();
+        if (t > (en ? 450 : 650)) {
+          b.clearTint();
+          if (b.nextMove === 'pound') {
+            b.setVelocity(dir * Phaser.Math.Clamp(Math.abs(dx) * 0.9, 220, 380), -950); // gran salto hacia ti (nunca un saltito)
+            setMode('pound');
+          } else {
+            this.gorillaThrow();
+            setMode('recover');
+          }
+        }
+        break;
+
+      case 'pound': // en el aire; al caer abre el suelo con dos ondas que hay que saltar
+        b.anims.stop();
+        b.setTexture('kingUp');
+        if ((t > 300 && grounded) || t > 2500) {
+          b.setVelocityX(0);
+          this.cameras.main.shake(400, 0.018);
+          sfx.thud();
+          this.burst(b.x, b.y + 100, 0x8d7a6a, 14);
+          this.spawnQuakes(b.x);
+          if (en) this.time.delayedCall(450, () => this.bossState === 'fight' && b.active && this.spawnQuakes(b.x));
+          setMode('recover');
+        }
+        break;
+
+      case 'recover': // tras el golpe queda desprotegido
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('kingGorilla0');
+        if (t > (en ? 600 : 1000)) setMode('stalk');
+        break;
+    }
+  }
+
+  spawnQuakes(x) {
+    const en = this.boss.enraged;
+    [-1, 1].forEach((d) => {
+      const q = this.bossShots.create(x + d * 90, GROUND_Y - 15, 'quake').setDepth(3).setFlipX(d < 0);
+      q.body.setAllowGravity(false);
+      q.body.setSize(28, 26).setOffset(3, 4);
+      q.setVelocityX(d * (en ? 430 : 360));
+      this.time.delayedCall(3200, () => q.destroy());
+    });
+  }
+
+  // Rocas lanzadas en arco: unas marcas naranjas en el suelo avisan dónde caerán
+  gorillaThrow() {
+    const b = this.boss;
+    const p = this.player;
+    const n = b.enraged ? 4 : 3;
+    const dir = Math.sign(p.x - b.x) || 1;
+    sfx.bossShot();
+    for (let k = 0; k < n; k++) {
+      const tx = Phaser.Math.Clamp(p.x + (k - (n - 1) / 2) * 130 + Phaser.Math.Between(-30, 30), ARENA_L + 40, ARENA_R - 40);
+      const T = 1.0 + k * 0.1; // tiempo de vuelo (s)
+      const marker = this.add.ellipse(tx, GROUND_Y + 2, 70, 12, 0xff6f00, 0.55).setDepth(1);
+      this.tweens.add({ targets: marker, alpha: 0.15, duration: 160, yoyo: true, repeat: 3 });
+      this.time.delayedCall(k * 180, () => {
+        if (this.bossState !== 'fight' || !b.active) {
+          marker.destroy();
+          return;
+        }
+        const ox = b.x + dir * 60;
+        const oy = b.y - 120;
+        const rock = this.boulders.create(ox, oy, 'boulder').setDepth(3);
+        rock.body.setCircle(12, 2, 2);
+        rock.setVelocity((tx - ox) / T, (GROUND_Y - 20 - oy - 0.5 * 1200 * T * T) / T); // 1200 = gravedad del mundo
+        this.time.delayedCall(T * 1000 + 150, () => marker.destroy());
+        this.time.delayedCall(4000, () => rock.destroy());
+      });
+    }
+  }
+
+  boulderLands(rock) {
+    if (!rock.active) return;
+    this.burst(rock.x, rock.y, 0x8d6e63, 6);
+    rock.destroy();
+  }
+
+  // ---------- Arena del lobo: troncos que lo frenan y plataformas desde donde esquivar y disparar en diagonal ----------
+  buildArenaProps() {
+    const A = ARENA_L;
+    // Plataformas de un solo sentido, a 95 px del suelo: se suben saltando y desde ellas el cuerpo del lobo no te alcanza
+    [300, 750, 1200].forEach((dx) => {
+      const plat = this.platforms.create(A + dx, GROUND_Y - 95, 'platform').setOrigin(0.5, 0).setDepth(0.3).refreshBody();
+      plat.body.checkCollision.down = false;
+      plat.body.checkCollision.left = false;
+      plat.body.checkCollision.right = false;
+    });
+    // Troncos (62 px: se saltan). Frenan al lobo en sus embestidas y bloquean disparos
+    [520, 980].forEach((dx) => this.pillars.create(A + dx, GROUND_Y, 'trunk').setOrigin(0.5, 1).setDepth(0.4).refreshBody());
+  }
+
+  // ---------- Pájaros zombis: cruzan la pantalla y disparan hacia abajo al pasar sobre ti ----------
+  updateBirds(time) {
+    const cam = this.cameras.main;
+    const p = this.player;
+    if (this.cfg.birds && time > this.nextBird && this.bossState === 'idle' && this.event.state !== 'running') {
+      this.nextBird = time + Phaser.Math.Between(7000, 11000);
+      const n = Math.random() < 0.4 ? 2 : 1;
+      for (let i = 0; i < n; i++) this.spawnBird(cam.scrollX + W + 60 + i * 130);
+    }
+    [...this.birds.getChildren()].forEach((b) => {
+      if (b.dying) return;
+      b.y = b.baseY + Math.sin(time / 380 + b.phase) * 22; // vuelo ondulante
+      if (b.x < cam.scrollX - 140) return b.destroy();
+      if (time > b.shotCd && Math.abs(b.x - p.x) < 28) {
+        b.shotCd = time + 1500;
+        const shot = this.birdShots.create(b.x, b.y + 16, 'birdShot').setDepth(3);
+        shot.body.setAllowGravity(false);
+        shot.setVelocityY(340);
+        sfx.spit();
+        this.time.delayedCall(3000, () => shot.destroy());
+      }
+    });
+    [...this.birdShots.getChildren()].forEach((s) => {
+      if (s.y >= GROUND_Y - 6) {
+        this.burst(s.x, GROUND_Y - 4, 0x76ff03, 5);
+        s.destroy();
+      }
+    });
+  }
+
+  spawnBird(x) {
+    const b = this.birds.create(x, 200, 'zbird0').setDepth(3);
+    b.body.setAllowGravity(false);
+    b.body.setSize(34, 22).setOffset(6, 10);
+    b.baseY = Phaser.Math.Between(150, 250);
+    b.y = b.baseY;
+    b.phase = Math.random() * Math.PI * 2;
+    b.hp = 2 + this.cfg.hpBonus;
+    b.dying = false;
+    b.shotCd = 0;
+    b.setVelocityX(-Phaser.Math.Between(170, 220));
+    b.anims.play('bird-fly');
+  }
+
+  hitBird(bolt, bird) {
+    if (bird.dying) return;
+    if (bolt.pierce) {
+      if (bolt.hitSet.has(bird)) return;
+      bolt.hitSet.add(bird);
+    } else {
+      bolt.destroy();
+    }
+    this.damageBird(bird, bolt.dmg || 1);
+  }
+
+  damageBird(b, dmg) {
+    if (b.dying) return;
+    b.hp -= dmg;
+    b.setTintFill(0xffffff);
+    this.time.delayedCall(70, () => b.active && b.clearTint());
+    sfx.hit();
+    if (b.hp <= 0) {
+      b.dying = true;
+      b.body.enable = false;
+      b.anims.stop();
+      this.kills++;
+      this.refreshHud();
+      sfx.die();
+      this.maybeDropHeal(b);
+      this.tweens.add({ targets: b, y: b.y + 220, angle: 200, alpha: 0, duration: 600, onComplete: () => b.destroy() });
+    }
+  }
+
+  // ---------- Emboscada: aguanta 3 s y el mentor (si lo salvaste) destruye al mob ----------
+  updateEvent(time) {
+    const cfgE = this.cfg.event;
+    const ev = this.event;
+    if (!cfgE || ev.state === 'done') return;
+    if (ev.state === 'idle') {
+      if (this.player.x >= cfgE.x && this.bossState === 'idle') this.startAmbush(time);
+      return;
+    }
+    if (this.mentorSaved) {
+      const left = ev.startAt + 3000 - time;
+      if (left > 0) this.eventText.setText(`¡AGUANTA!  ${(left / 1000).toFixed(1)}s`).setVisible(true);
+      else if (!ev.mentorCame) this.mentorArrives();
+    } else {
+      const alive = this.zombies.getChildren().filter((z) => z.mob && !z.dying).length;
+      this.eventText.setText(`¡Derrota la emboscada!  (${alive})`).setVisible(true);
+      if (alive === 0) this.endAmbush('¡Emboscada superada!');
+    }
+  }
+
+  startAmbush(time) {
+    const ev = this.event;
+    ev.state = 'running';
+    ev.startAt = time;
+    sfx.bossAlert();
+    this.cameras.main.shake(400, 0.008);
+    this.toast('¡EMBOSCADA!', '#ff8a65', 2000);
+    // Más grande si el mentor va a ayudar; más pequeña si tendrás que vencerla tú solo
+    const normals = this.mentorSaved ? 9 : 6;
+    const brutes = this.mentorSaved ? 2 : 1;
+    const px = this.player.x;
+    for (let i = 0; i < normals + brutes; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = px + side * Phaser.Math.Between(280, 460);
+      this.spawnZombie(x, i >= normals, -side, { raw: true });
+      const z = this.zombies.getChildren()[this.zombies.getChildren().length - 1];
+      z.mob = true;
+      z.speed *= 1.35; // llegan rápido: en 3 s ya te rodean
+    }
+  }
+
+  mentorArrives() {
+    const ev = this.event;
+    ev.mentorCame = true;
+    this.eventText.setVisible(false);
+    const p = this.player;
+    const dir = p.flipX ? -1 : 1;
+    const mx = p.x - dir * 90;
+    const mentor = this.add.image(mx, GROUND_Y, 'mentor').setOrigin(0.5, 1).setScale(1.3).setFlipX(dir < 0).setDepth(2).setAlpha(0);
+    this.tweens.add({ targets: mentor, alpha: 1, duration: 250 });
+    this.burst(mx, GROUND_Y - 40, 0xb388ff, 18);
+    this.cameras.main.flash(250, 255, 255, 255);
+    sfx.powerUp();
+    this.dialog('Mentor', '¡Yo me encargo, Gaspar!', 2200);
+
+    this.time.delayedCall(700, () => {
+      if (this.state !== 'playing') return;
+      sfx.shockwave();
+      this.cameras.main.shake(400, 0.014);
+      const ring = this.add.graphics().setDepth(8);
+      this.tweens.addCounter({
+        from: 0, to: 1, duration: 450,
+        onUpdate: (tw) => {
+          const v = tw.getValue();
+          ring.clear();
+          ring.fillStyle(0xb388ff, 0.25 * (1 - v)).fillCircle(mx, GROUND_Y - 40, 900 * v);
+          ring.lineStyle(14 * (1 - v) + 2, 0xe1bee7, 1 - v).strokeCircle(mx, GROUND_Y - 40, 900 * v);
+        },
+        onComplete: () => ring.destroy(),
+      });
+      [...this.zombies.getChildren()].forEach((z) => {
+        if (!z.mob || z.dying) return;
+        z.noDrop = true;
+        this.damageZombie(z, 99, Math.sign(z.x - mx) || 1, 460);
+      });
+      this.endAmbush('¡El mentor te salvó!');
+    });
+    this.time.delayedCall(2600, () => {
+      this.tweens.add({
+        targets: mentor, alpha: 0, duration: 600,
+        onComplete: () => {
+          this.burst(mentor.x, mentor.y - 40, 0xb388ff, 12);
+          mentor.destroy();
+        },
+      });
+    });
+  }
+
+  endAmbush(msg) {
+    this.event.state = 'done';
+    this.eventText.setVisible(false);
+    this.toast(msg, '#b9f6ca', 2600);
+    this.completeMission('ambush');
+  }
+
+  // ---------- Intro de la etapa 2: caída del cielo, golpe y levantarse ----------
+  updateIntro(time) {
+    const p = this.player;
+    const it = this.intro;
+    const T = this.armorHp > 0 ? 'A' : '';
+    p.setVelocityX(0);
+
+    if (it.phase === 'fall') {
+      p.setTexture('kidFall' + T);
+      p.setAngle(Math.sin(time / 80) * 8); // se bambolea mientras cae
+      const k = Phaser.Math.Clamp((p.y - 100) / 300, 0, 1);
+      this.far.setAlpha(k); // las colinas del bosque aparecen al acercarse
+      this.mid.setAlpha(k);
+      if (p.body.touching.down || p.body.blocked.down) {
+        it.phase = 'ground';
+        it.until = time + 1200;
+        sfx.crash();
+        this.cameras.main.shake(450, 0.02);
+        this.burst(p.x, p.y + 28, 0x8d6e3f, 18);
+        this.burst(p.x, p.y + 20, 0x66bb6a, 10);
+        p.setTexture('kidI1' + T);
+        this.tweens.add({ targets: p, angle: 82, duration: 140, ease: 'Quad.easeOut' }); // cae mal: queda tendido
+        const ouch = this.add
+          .text(p.x + 30, p.y - 60, '¡Auch!', { fontSize: '24px', color: '#ffee58', stroke: '#000000', strokeThickness: 5 })
+          .setOrigin(0.5).setDepth(50);
+        this.tweens.add({ targets: ouch, y: ouch.y - 30, alpha: 0, duration: 1100, onComplete: () => ouch.destroy() });
+      }
+    } else if (it.phase === 'ground') {
+      if (time >= it.until) {
+        it.phase = 'getup';
+        it.until = time + 700;
+        this.tweens.add({ targets: p, angle: 0, duration: 480, ease: 'Back.easeOut' }); // se pone de pie
+        p.setVelocityY(-160);
+      }
+    } else if (it.phase === 'getup' && time >= it.until) {
+      p.setAngle(0);
+      this.inIntro = false;
+      this.far.setAlpha(1);
+      this.mid.setAlpha(1);
+      this.cameras.main.setBounds(0, 0, WORLD_W, H);
+      this.cameras.main.setLerp(0.1, 0.1);
+      p.body.maxVelocity.y = 10000;
+      this.nextBehind = time + 6000;
+      this.nextBird = time + 9000;
+      this.time.delayedCall(1000, () => (this.invulnerable = false));
+      this.toast(this.cfg.title, '#ffffff', 2200);
+    }
+  }
+
+  // ---------- Jefe de la etapa 2: lobo mutante que corre y lanza colmillos ----------
+  // Ciclo: merodea → (aúlla y embiste corriendo) o (aúlla y lanza colmillos) → recupera el aliento.
+  updateWolfBoss(b, time) {
+    const p = this.player;
+    const dx = p.x - b.x;
+    const dir = Math.sign(dx) || 1;
+    const t = time - b.modeStart;
+    const en = b.enraged;
+    const setMode = (m) => this.setBossMode(m, time);
+    const L = ARENA_L + 170;
+    const R = ARENA_R - 170;
+    const walls = (v) => ((b.x < L && v < 0) || (b.x > R && v > 0) ? 0 : v); // no sale de la arena
+    const grounded = b.body.touching.down || b.body.blocked.down;
+    const sideBlocked = b.body.blocked.left || b.body.blocked.right || b.body.touching.left || b.body.touching.right;
+    if (b.mode !== 'dash' && b.mode !== 'pounce') b.setFlipX(dx > 0); // el sprite original mira a la izquierda
+
+    if (this.bossState === 'entering') {
+      b.setVelocityX(-280);
+      b.anims.play('wolf-run', true);
+      if (b.x <= ARENA_R - 230 || time > this.bossEnterUntil) {
+        this.bossState = 'fight';
+        setMode('prowl');
+      }
+      return;
+    }
+
+    if (this.offTrunk(b, dir)) return; // quedó encima de un tronco: primero baja
+
+    switch (b.mode) {
+      case 'prowl': { // trota manteniendo la distancia; salta los troncos que le cierran el paso
+        const gap = Math.abs(dx);
+        let v = 0;
+        if (gap > 430) v = dir * (en ? 200 : 160);
+        else if (gap < 300) v = -dir * (en ? 200 : 160);
+        v = walls(v);
+        b.setVelocityX(v);
+        if (v && sideBlocked && grounded) b.setVelocityY(-780);
+        if (v) b.anims.play('wolf-run', true);
+        else {
+          b.anims.stop();
+          b.setTexture('wolf1');
+        }
+        if (t > (en ? 900 : 1300)) {
+          const r = Math.random();
+          b.nextMove = r < 0.4 ? 'dash' : r < 0.75 ? 'volley' : 'pounce';
+          sfx.roar();
+          setMode('howl');
+        }
+        break;
+      }
+
+      case 'howl': // aviso: aúlla parpadeando antes de atacar
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('wolfHowl');
+        if (Math.floor(time / 90) % 2) b.setTint(0xffcc80);
+        else b.clearTint();
+        if (t > (en ? 450 : 650)) {
+          b.clearTint();
+          b.setFlipX(dir > 0);
+          if (b.nextMove === 'dash') {
+            b.dashDir = dir;
+            setMode('dash');
+          } else if (b.nextMove === 'pounce') {
+            b.pounceVx = dir * Phaser.Math.Clamp(Math.abs(dx) * 1.1, 260, 680);
+            b.setVelocity(b.pounceVx, -850); // salto en arco hacia donde estás
+            setMode('pounce');
+          } else {
+            this.wolfFire();
+            b.chain = false;
+            setMode('recover');
+          }
+        }
+        break;
+
+      case 'pounce': // en el aire; al caer sacude el suelo
+        b.setVelocityX(walls(b.pounceVx));
+        b.anims.stop();
+        b.setTexture('wolf2');
+        if ((t > 300 && grounded) || t > 2200) {
+          b.setVelocityX(0);
+          this.cameras.main.shake(260, 0.012);
+          sfx.rockBreak();
+          this.burst(b.x, b.y + 80, 0x9e8f78, 12);
+          b.chain = false;
+          setMode('recover');
+        }
+        break;
+
+      case 'dash': { // embiste de lado a lado: se salta por encima o se esquiva desde una plataforma; contra un tronco se estrella
+        b.setVelocityX(b.dashDir * (en ? 780 : 650));
+        b.anims.timeScale = 1.6;
+        b.anims.play('wolf-run', true);
+        if (time > (b.dustAt || 0)) {
+          b.dustAt = time + 60;
+          const dust = this.add.circle(b.x - b.dashDir * 110, b.y + 80, 8, 0x9e8f78, 0.6).setDepth(1.4);
+          this.tweens.add({ targets: dust, scale: 2.5, alpha: 0, duration: 350, onComplete: () => dust.destroy() });
+        }
+        if (t > 100 && sideBlocked) {
+          b.anims.timeScale = 1;
+          this.wolfRam(b);
+          break;
+        }
+        const edge = (b.dashDir < 0 && b.x < L) || (b.dashDir > 0 && b.x > R);
+        if (t > 1300 || edge) {
+          b.anims.timeScale = 1;
+          b.setVelocityX(0);
+          this.cameras.main.shake(150, 0.005);
+          b.chain = en && Math.random() < 0.5; // enfurecido: a veces embiste de nuevo enseguida
+          b.setTint(0x9fa8da);
+          setMode('recover');
+        }
+        break;
+      }
+
+      case 'recover': // sin aliento (o aturdido tras estrellarse): buen momento para atacarlo
+        b.setVelocityX(0);
+        b.anims.stop();
+        b.setTexture('wolf0');
+        if (t > (b.stunMs || (b.chain ? 350 : 800))) {
+          b.stunMs = 0;
+          b.clearTint();
+          if (b.chain) {
+            b.chain = false;
+            b.nextMove = 'dash';
+            sfx.roar();
+            setMode('howl');
+          } else {
+            setMode('prowl');
+          }
+        }
+        break;
+    }
+  }
+
+  // Se estrella contra un tronco: recibe daño y queda aturdido el doble de tiempo
+  wolfRam(b) {
+    b.setVelocityX(0);
+    sfx.rockBreak();
+    this.cameras.main.shake(300, 0.012);
+    this.burst(b.x + b.dashDir * 110, b.y + 20, 0x8d6e63, 16);
+    const pop = this.add
+      .text(b.x, b.y - 110, '¡Se estrelló!', { fontSize: '24px', color: '#ffee58', stroke: '#000000', strokeThickness: 5 })
+      .setOrigin(0.5).setDepth(50);
+    this.tweens.add({ targets: pop, y: pop.y - 30, alpha: 0, duration: 900, onComplete: () => pop.destroy() });
+    b.chain = false;
+    b.stunMs = 2000;
+    b.setTint(0x9fa8da);
+    this.setBossMode('recover', this.time.now);
+    this.damageBoss(4);
+  }
+
+  // Colmillos: abanico dirigido hacia ti y/o lluvia desde el cielo (marcas rojas en el suelo avisan dónde caen)
+  wolfFire() {
+    const b = this.boss;
+    const p = this.player;
+    const en = b.enraged;
+    const dir = Math.sign(p.x - b.x) || 1;
+    const ox = b.x + dir * 120;
+    const oy = b.y - 55;
+    sfx.bossShot();
+
+    const fan = en || Math.random() < 0.5;
+    const rain = en || !fan;
+    if (fan) {
+      const n = en ? 5 : 3;
+      const base = Math.atan2(p.y - oy, p.x - ox);
+      for (let k = 0; k < n; k++) this.spawnFang(ox, oy, base + (k - (n - 1) / 2) * 0.24, 340);
+    }
+    if (rain) {
+      const n = en ? 5 : 3;
+      for (let k = 0; k < n; k++) {
+        const x = Phaser.Math.Clamp(p.x + (k - (n - 1) / 2) * 120 + Phaser.Math.Between(-25, 25), ARENA_L + 30, ARENA_R - 30);
+        const marker = this.add.ellipse(x, GROUND_Y + 2, 64, 12, 0xff1744, 0.55).setDepth(1);
+        this.tweens.add({ targets: marker, alpha: 0.15, duration: 160, yoyo: true, repeat: 2 });
+        this.time.delayedCall(700, () => {
+          marker.destroy();
+          if (this.bossState === 'fight' && b.active) this.spawnFang(x, -30, Math.PI / 2, 560);
+        });
+      }
+    }
+  }
+
+  spawnFang(x, y, angle, speed) {
+    const fang = this.bossShots.create(x, y, 'fang').setDepth(3);
+    fang.setRotation(angle + Math.PI); // la punta del dibujo mira a la izquierda
+    fang.body.setAllowGravity(false);
+    fang.body.setCircle(6, 7, 0);
+    fang.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+    this.time.delayedCall(3500, () => fang.destroy());
+  }
+
   setBossMode(mode, time) {
     this.boss.mode = mode;
     this.boss.modeStart = time;
@@ -1310,17 +2863,43 @@ class GameScene extends Phaser.Scene {
 
     sfx.startMusic('boss');
     sfx.bossAlert();
-    this.toast('¡JEFE ZOMBI!', '#ce93d8');
+    const wolf = this.cfg.boss === 'wolf';
+    const labels = { zombie: ['JEFE ZOMBI', '#ce93d8', 0xab47bc], wolf: ['LOBO MUTANTE', '#a5d6a7', 0x66bb6a], gorilla: ['REY GORILA', '#ffcc80', 0xff8f00], titan: ['TITÁN CORRUPTO', '#e1bee7', 0x8e24aa] };
+    const [label, labelColor, barColor] = labels[this.cfg.boss];
+    this.toast(`¡${label}!`, labelColor);
 
-    const b = this.physics.add.sprite(ARENA_R + 120, GROUND_Y - 130, 'boss0').setScale(3).setDepth(1);
-    b.body.setSize(24, 60).setOffset(10, 4);
-    b.hp = BOSS_HP;
+    let b;
+    if (this.cfg.boss === 'titan') {
+      // Gigante (~220 px de cuerpo): se esquiva, no se salta; sus ondas y su barrido bajo sí se saltan
+      b = this.physics.add.sprite(ARENA_R + 100, GROUND_Y - 160, 'titan0').setScale(2.3).setDepth(1);
+      b.body.setSize(54, 96).setOffset(42, 26);
+      b.hp = TITAN_HP;
+      b.maxHp = TITAN_HP;
+    } else if (this.cfg.boss === 'gorilla') {
+      // Enorme y alto (~165 px): no se salta; sus ondas de suelo sí
+      b = this.physics.add.sprite(ARENA_R + 100, GROUND_Y - 110, 'kingGorilla0').setScale(3.2).setDepth(1);
+      b.body.setSize(40, 52).setOffset(12, 12);
+      b.hp = KING_HP;
+      b.maxHp = KING_HP;
+    } else if (wolf) {
+      // Grande pero bajo: el cuerpo que daña mide ~88 px (se puede saltar); la cabeza y el lomo no hacen daño
+      b = this.physics.add.sprite(ARENA_R + 100, GROUND_Y - 150, 'wolf0').setScale(2.6).setDepth(1);
+      b.body.setSize(68, 34).setOffset(22, 30);
+      b.hp = WOLF_HP;
+      b.maxHp = WOLF_HP;
+    } else {
+      b = this.physics.add.sprite(ARENA_R + 120, GROUND_Y - 130, 'boss0').setScale(3).setDepth(1);
+      b.body.setSize(24, 60).setOffset(10, 4);
+      b.hp = BOSS_HP;
+      b.maxHp = BOSS_HP;
+    }
     b.enraged = false;
     b.mode = 'advance';
     b.modeStart = 0;
     this.boss = b;
 
     this.groundZones.forEach((zone) => this.physics.add.collider(b, zone));
+    this.physics.add.collider(b, this.pillars); // los troncos de la arena frenan al lobo
     // Sprite suelto + grupo: Phaser entrega primero el sprite, así que no asumimos el orden
     this.physics.add.overlap(b, this.bolts, (x, y) => this.hitBoss(x === b ? y : x));
     this.physics.add.overlap(this.player, b, () => {
@@ -1328,6 +2907,8 @@ class GameScene extends Phaser.Scene {
     });
 
     this.bossUi.forEach((o) => o.setVisible(true));
+    this.bossUi[1].setText(label).setColor(labelColor);
+    this.bossBar.setFillStyle(barColor);
     this.bossBar.width = 400;
   }
 
@@ -1342,10 +2923,10 @@ class GameScene extends Phaser.Scene {
     b.hp -= n;
     b.setTintFill(0xffffff);
     this.time.delayedCall(60, () => b.active && b.clearTint());
-    this.bossBar.width = Math.max(0, 400 * (b.hp / BOSS_HP));
+    this.bossBar.width = Math.max(0, 400 * (b.hp / b.maxHp));
     sfx.hit();
 
-    if (!b.enraged && b.hp <= BOSS_HP / 2) {
+    if (!b.enraged && b.hp <= b.maxHp / 2) {
       b.enraged = true;
       sfx.roar();
       this.cameras.main.shake(300, 0.008);
@@ -1395,7 +2976,7 @@ class GameScene extends Phaser.Scene {
     b.body.enable = false;
     b.anims.stop();
     b.clearTint();
-    b.setTexture('boss0');
+    b.setTexture({ wolf: 'wolf0', gorilla: 'kingGorilla0', titan: 'titan0' }[this.cfg.boss] || 'boss0');
     this.bossShots.clear(true, true);
     this.kills++;
     this.refreshHud();
@@ -1405,7 +2986,7 @@ class GameScene extends Phaser.Scene {
     sfx.stopMusic();
     sfx.bossDie();
     this.cameras.main.shake(700, 0.015);
-    this.burst(b.x, b.y, 0x7b1fa2, 30);
+    this.burst(b.x, b.y, { wolf: 0x5d5470, gorilla: 0x6d4c2f, titan: 0x6a1b9a }[this.cfg.boss] || 0x7b1fa2, 30);
     this.burst(b.x, b.y - 40, 0x76ff03, 20);
     this.tweens.add({ targets: b, alpha: 0, scaleY: 2.4, duration: 1100, onComplete: () => b.destroy() });
 
@@ -1437,7 +3018,7 @@ class GameScene extends Phaser.Scene {
     z.setTintFill(0xffffff);
     this.time.delayedCall(80, () => z.active && z.clearTint());
     z.knockUntil = this.time.now + (power > 200 ? 350 : 180);
-    z.setVelocityX(dir * (z.brute ? power * 0.35 : power));
+    z.setVelocityX(dir * (z.brute || z.heavy ? power * 0.35 : power));
     sfx.hit();
 
     if (z.hp <= 0) {
@@ -1495,7 +3076,7 @@ class GameScene extends Phaser.Scene {
     this.zombies.setVelocityX(0);
     sfx.fall();
     this.banner('¡CAÍSTE!', '#ffcc80', 'Volviendo a empezar...');
-    this.time.delayedCall(1300, () => this.scene.restart());
+    this.time.delayedCall(1300, () => this.restartStage());
   }
 
   freeze() {
@@ -1511,6 +3092,13 @@ class GameScene extends Phaser.Scene {
       this.guard.setVelocityX(0);
       this.guard.anims.stop();
     }
+    this.birds.setVelocityX(0);
+    if (this.ally && this.ally.active) {
+      this.ally.setVelocityX(0);
+      this.ally.anims.stop();
+    }
+    this.birdShots.clear(true, true);
+    this.boulders.clear(true, true);
     this.bossShots.clear(true, true);
     this.bruteShots.clear(true, true);
   }
@@ -1533,7 +3121,18 @@ class GameScene extends Phaser.Scene {
     const secs = Math.round((this.time.now - this.t0) / 1000);
     const mm = String(Math.floor(secs / 60)).padStart(2, '0');
     const ss = String(secs % 60).padStart(2, '0');
-    this.banner('¡ETAPA COMPLETADA!', '#b9f6ca', `Zombis derrotados: ${this.kills}\nTiempo: ${mm}:${ss}\nMentor rescatado: ${this.mentorDone ? '✓ (Onda de choque)' : '✗'}\n\nPulsa R para repetir`);
+    const stats = `Zombis derrotados: ${this.kills}\nTiempo: ${mm}:${ss}`;
+    const full = this.mode === 'full';
+    const last = !this.cfg.next;
+    if (full && !last) this.nextCarry = { armorHp: this.armorHp, weaponLevel: this.weaponLevel, hasShockwave: this.hasShockwave, mentorSaved: this.mentorDone || this.mentorSaved }; // se arrastra aunque la etapa actual no tenga mentor
+    const mentorLine = this.cfg.mentor ? `\nMentor rescatado: ${this.mentorDone ? '✓ (Onda de choque)' : '✗'}` : '';
+    const footer = full && !last ? 'Pulsa ESPACIO para continuar\n(R repetir la etapa · T menú)' : full ? 'R volver a empezar · T menú' : 'R repetir la etapa · T volver al menú';
+    if (full && last) this.banner('¡JUEGO COMPLETADO!', '#ffee58', `${stats}\n\n${footer}`);
+    else this.banner(`¡ETAPA ${this.stage} COMPLETADA!`, '#b9f6ca', `${stats}${mentorLine}\n\n${footer}`);
+  }
+
+  restartStage() {
+    this.scene.restart({ stage: this.stage, carry: this.startCarry, mode: this.mode });
   }
 
   loseStage() {
@@ -1543,7 +3142,7 @@ class GameScene extends Phaser.Scene {
     sfx.stopMusic();
     sfx.lose();
     this.player.setTint(0xff5252).setAlpha(1);
-    this.banner('GAME OVER', '#ff8a80', 'Pulsa R para reintentar');
+    this.banner('GAME OVER', '#ff8a80', 'Pulsa R para reintentar\nT para volver al menú');
   }
 }
 

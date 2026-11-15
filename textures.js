@@ -153,6 +153,7 @@ function buildTextures(scene) {
     kidW3: { dy: 0, l1: 1, l2: -1, up1: 4, arm: 0, cape: -4, lift: 3 },
     kidJump: { l1: -3, l2: 4, up1: 5, up2: 2, arm: -3, cape: -4, lift: 8, glow: 5 },
     kidCast: { l1: -4, l2: 4, arm: -3, cape: -4, lift: 3, glow: 5.2, cast: true },
+    kidFall: { l1: -2, l2: 3, up1: 3, up2: 5, arm: -3, cape: -4, lift: 12, glow: 5 }, // cayendo del cielo
   };
   Object.entries(kidPoses).forEach(([key, pose]) => {
     gen(key, 52, 64, (gg) => drawKid(gg, pose));
@@ -264,6 +265,41 @@ function buildTextures(scene) {
     g.fillRect(15.6, Y(22), 1.6, 1.7);
     g.fillStyle(BLOOD).fillRect(12, Y(23.6), 1.4, 3.4);
 
+    if (pal.plant) {
+      const LEAF = 0x43a047;
+      const LEAF2 = 0x2e7d32;
+      const VINE = 0x33691e;
+      // hojas (y una flor) que brotan de la cabeza
+      g.fillStyle(LEAF).fillTriangle(13, Y(8), 17, Y(1.5), 21, Y(7));
+      g.fillStyle(LEAF2).fillTriangle(19, Y(6.5), 25, Y(0.5), 27, Y(7.5));
+      g.fillStyle(LEAF).fillTriangle(25, Y(8), 31, Y(3), 30, Y(10));
+      g.fillStyle(0xff7043).fillCircle(22, Y(3.5), 2);
+      // enredaderas enrolladas en brazo, torso y piernas, con hojitas y musgo
+      g.lineStyle(2, VINE);
+      g.beginPath();
+      g.moveTo(1, Y(29) + arm); g.lineTo(5, Y(33) + arm); g.lineTo(9, Y(28) + arm); g.lineTo(13, Y(32) + arm);
+      g.strokePath();
+      g.beginPath();
+      g.moveTo(12, Y(26)); g.lineTo(19, Y(33)); g.lineTo(25, Y(40)); g.lineTo(32, Y(46));
+      g.strokePath();
+      g.beginPath();
+      g.moveTo(14, Y(42)); g.lineTo(22, Y(38)); g.lineTo(31, Y(41));
+      g.strokePath();
+      g.lineBetween(14 + l1, 47, 21 + l1, 52);
+      g.lineBetween(24 + l2, 49, 31 + l2, 55);
+      g.fillStyle(LEAF);
+      g.fillTriangle(5, Y(33) + arm, 8, Y(36) + arm, 3, Y(37) + arm);
+      g.fillTriangle(19, Y(33), 23, Y(31), 22, Y(36));
+      g.fillTriangle(25, Y(40), 29, Y(38), 28, Y(43));
+      g.fillStyle(0x558b2f, 0.8).fillCircle(26, Y(26), 3).fillCircle(15, Y(45), 3);
+    }
+    if (pal.ice) {
+      // cristales de hielo en los hombros
+      g.fillStyle(0xb3e5fc);
+      g.fillTriangle(9, Y(30), 11, Y(20), 14, Y(29));
+      g.fillTriangle(31, Y(28), 34, Y(19), 36, Y(30));
+      g.fillStyle(0xe1f5fe).fillTriangle(10, Y(29), 11, Y(23), 12.5, Y(29));
+    }
     if (pal.horns) {
       g.fillStyle(0xeceff1);
       g.fillTriangle(13, Y(9), 9, Y(0), 17, Y(5));
@@ -273,11 +309,15 @@ function buildTextures(scene) {
 
   const normalPal = { skin: 0x7cb342, dark: 0x558b2f, shirt: 0x6d4c41, pants: 0x4a4a3a, eye: 0xff1744 };
   const brutePal = { skin: 0xe53935, dark: 0xb71c1c, shirt: 0x263238, pants: 0x212121, eye: 0xffea00 };
+  const plantPal = { skin: 0x7a9a55, dark: 0x4a6a35, shirt: 0x556b2f, pants: 0x3b4a2a, eye: 0xffee58, plant: true };
+  const plantBrutePal = { skin: 0xe53935, dark: 0xb71c1c, shirt: 0x2e4a2a, pants: 0x1f2d1f, eye: 0x80d8ff, plant: true, ice: true };
   const bossPal = { skin: 0x7b1fa2, dark: 0x4a148c, shirt: 0x212121, pants: 0x311b92, eye: 0x00e5ff, horns: true };
   for (let f = 0; f < 3; f++) {
     gen('zombie' + f, 44, 64, (gg) => drawZombie(gg, f, normalPal));
     gen('brute' + f, 44, 64, (gg) => drawZombie(gg, f, brutePal)); // zombi grande rojo (se escala en el juego)
     gen('boss' + f, 44, 64, (gg) => drawZombie(gg, f, bossPal)); // jefe (se escala x3 en el juego)
+    gen('pzombie' + f, 44, 64, (gg) => drawZombie(gg, f, plantPal)); // etapa 3: zombi con hojas y enredaderas
+    gen('pbrute' + f, 44, 64, (gg) => drawZombie(gg, f, plantBrutePal)); // etapa 3: zombi rojo que congela
   }
 
   // ---------- Proyectil mágico (28x16) ----------
@@ -320,6 +360,765 @@ function buildTextures(scene) {
     150 + 50 * Math.sin((TAU * 2 * x) / 1024) + 30 * Math.sin((TAU * 5 * x) / 1024 + 1) + 12 * Math.sin((TAU * 11 * x) / 1024));
   ridge('mtnMid', 260, 0x3f3552, (x) =>
     130 - 80 * (1 - Math.abs(Math.sin((TAU * 3 * x) / 1024))) + 14 * Math.sin((TAU * 9 * x) / 1024) + 40);
+
+  // ================= Etapa 2: bosque de día =================
+  gen('skyDay', 800, 600, (gg) => {
+    gg.fillGradientStyle(0x3fa9f5, 0x3fa9f5, 0xe1f5fe, 0xe1f5fe, 1);
+    gg.fillRect(0, 0, 800, 600);
+    gg.fillStyle(0xfff59d, 0.25).fillCircle(150, 110, 70);
+    gg.fillStyle(0xfff59d, 0.45).fillCircle(150, 110, 52);
+    gg.fillStyle(0xfffde7).fillCircle(150, 110, 38);
+  });
+  gen('cloud0', 140, 56, (gg) => {
+    gg.fillStyle(0xffffff, 0.95).fillEllipse(70, 36, 130, 32).fillEllipse(45, 26, 60, 34).fillEllipse(88, 22, 70, 38);
+    gg.fillStyle(0xe3f2fd, 0.9).fillEllipse(70, 44, 120, 12);
+  });
+  gen('cloud1', 100, 40, (gg) => {
+    gg.fillStyle(0xffffff, 0.95).fillEllipse(50, 26, 92, 22).fillEllipse(34, 18, 44, 24).fillEllipse(62, 15, 46, 26);
+    gg.fillStyle(0xe3f2fd, 0.9).fillEllipse(50, 31, 84, 9);
+  });
+  ridge('hillsFar', 300, 0x8bc5a5, (x) =>
+    160 + 40 * Math.sin((TAU * 2 * x) / 1024) + 22 * Math.sin((TAU * 5 * x) / 1024 + 2) + 8 * Math.sin((TAU * 12 * x) / 1024));
+  // pinos de fondo; centros a 64 px, ancho <56 px: no se cortan en el borde y el tile es continuo
+  gen('treesMid', 1024, 260, (gg) => {
+    gg.fillStyle(0x2e7d32).fillRect(0, 228, 1024, 32);
+    for (let i = 0; i < 16; i++) {
+      const cx = 32 + i * 64;
+      const h = 90 + ((i * 37) % 5) * 22;
+      const base = 235;
+      gg.fillStyle(0x4e342e).fillRect(cx - 3, base - 20, 6, 26);
+      for (let k = 0; k < 3; k++) {
+        const w = 52 - k * 12;
+        const y0 = base - 14 - k * (h / 3.2);
+        gg.fillStyle(i % 2 ? 0x1b5e20 : 0x2e7d32).fillTriangle(cx - w / 2, y0, cx + w / 2, y0, cx, y0 - h / 2.2);
+      }
+    }
+  });
+  gen('grass', 128, 80, (gg) => {
+    gg.fillStyle(0x6d4c2f).fillRect(0, 0, 128, 80);
+    gg.fillStyle(0x43a047).fillRect(0, 0, 128, 10);
+    gg.fillStyle(0x66bb6a).fillRect(0, 0, 128, 4);
+    gg.fillStyle(0x43a047);
+    for (let x = 0; x < 128; x += 8) gg.fillTriangle(x, 10, x + 6, 10, x + 3, 16);
+    gg.fillStyle(0x5a3e26);
+    for (let i = 0; i < 8; i++) gg.fillRoundedRect(8 + ((i * 53) % 100), 20 + ((i * 29) % 48), 14 + (i % 3) * 5, 8, 3);
+    gg.fillStyle(0x7a5a3a);
+    for (let i = 0; i < 6; i++) gg.fillRect(4 + ((i * 41) % 116), 18 + ((i * 17) % 52), 5, 3);
+  });
+  gen('tree0', 90, 230, (gg) => {
+    gg.fillStyle(0x5d4037).fillRect(38, 100, 16, 130);
+    gg.fillStyle(0x4e342e).fillRect(46, 100, 8, 130);
+    gg.fillStyle(0x3e2723).fillRect(41, 120, 2, 40).fillRect(48, 150, 2, 36);
+    gg.fillStyle(0x2e7d32).fillCircle(45, 72, 44).fillCircle(20, 98, 28).fillCircle(70, 98, 28);
+    gg.fillStyle(0x43a047).fillCircle(40, 56, 28).fillCircle(64, 84, 18).fillCircle(24, 90, 15);
+    gg.fillStyle(0x66bb6a, 0.8).fillCircle(34, 46, 12).fillCircle(58, 62, 8);
+  });
+  gen('tree1', 70, 200, (gg) => {
+    gg.fillStyle(0x5d4037).fillRect(30, 150, 10, 50);
+    for (let k = 0; k < 4; k++) {
+      const y0 = 160 - k * 38;
+      const w = 66 - k * 12;
+      gg.fillStyle(k % 2 ? 0x2e7d32 : 0x1b5e20).fillTriangle(35 - w / 2, y0, 35 + w / 2, y0, 35, y0 - 56);
+    }
+    gg.fillStyle(0x66bb6a, 0.5).fillTriangle(35, 2, 28, 40, 35, 40);
+  });
+  gen('bush0', 60, 36, (gg) => {
+    gg.fillStyle(0x2e7d32).fillCircle(16, 24, 14).fillCircle(32, 18, 17).fillCircle(46, 24, 13).fillRect(8, 24, 44, 12);
+    gg.fillStyle(0x43a047).fillCircle(26, 14, 9).fillCircle(40, 18, 8);
+    gg.fillStyle(0xef5350).fillCircle(14, 22, 2).fillCircle(36, 26, 2).fillCircle(48, 20, 2);
+  });
+  gen('bush1', 44, 28, (gg) => {
+    gg.fillStyle(0x388e3c).fillCircle(12, 18, 10).fillCircle(24, 12, 12).fillCircle(34, 18, 9).fillRect(4, 18, 36, 10);
+    gg.fillStyle(0xfff176).fillCircle(10, 16, 2).fillCircle(26, 10, 2).fillCircle(35, 17, 2);
+  });
+  // troncos que se rompen o se saltan (mismas medidas que las rocas)
+  [
+    { key: 'stump0', w: 58, h: 44 },
+    { key: 'stump1', w: 48, h: 58 },
+  ].forEach(({ key, w, h }) =>
+    gen(key, w, h, (gg) => {
+      const top = h > 50 ? 8 : 9;
+      gg.fillStyle(0x6d4c41).fillPoints([{ x: 2, y: h }, { x: 8, y: h - 10 }, { x: 8, y: top + 4 }, { x: w - 8, y: top + 4 }, { x: w - 8, y: h - 10 }, { x: w - 2, y: h }], true);
+      gg.fillStyle(0x8d6e63).fillRect(10, top + 4, w - 20, h - top - 8);
+      gg.fillStyle(0x5d4037).fillRect(14, top + 8, 2, h - top - 16).fillRect(w - 18, top + 6, 2, h - top - 14);
+      gg.fillStyle(0xd7b98e).fillEllipse(w / 2, top + 4, w - 12, 14);
+      gg.lineStyle(1, 0x9e7b50).strokeEllipse(w / 2, top + 4, w - 22, 9);
+      gg.strokeEllipse(w / 2, top + 4, w - 36, 4);
+      gg.lineStyle(1.5, 0x3e2723).strokeEllipse(w / 2, top + 4, w - 12, 14);
+    })
+  );
+
+  // ---------- Lobo mutante (100x64, mira a la izquierda; se escala x2.6) ----------
+  const drawWolf = (g, o) => {
+    const { f = 1, howl = false } = o;
+    const FUR = 0x5d5470;
+    const DARK = 0x3e3750;
+    const LIGHT = 0x7d7491;
+    const BONE = 0xeceff1;
+    const GLOW = 0x76ff03;
+    const dy = [0, -2, 0][f];
+    const front = howl ? 0 : [-8, 0, 8][f];
+    const rear = howl ? 0 : [8, 0, -8][f];
+    const Y = (v) => v + dy;
+
+    // patas: las lejanas más oscuras, con garras
+    const leg = (x, col) => {
+      g.fillStyle(col).fillRect(x, Y(44), 8, 16 - dy);
+      g.fillStyle(DARK).fillRect(x - 2, 60, 12, 4);
+      g.fillStyle(BONE).fillRect(x - 2, 62, 2, 2).fillRect(x + 2, 62, 2, 2).fillRect(x + 6, 62, 2, 2);
+    };
+    leg(42 + front, DARK);
+    leg(80 + rear, DARK);
+
+    // cola con la punta brillante
+    g.fillStyle(FUR).fillPoints([{ x: 84, y: Y(30) }, { x: 98, y: Y(19) }, { x: 99.5, y: Y(30) }, { x: 90, y: Y(42) }], true);
+    g.fillStyle(GLOW, 0.8).fillCircle(97, Y(21), 2.6);
+
+    // cuerpo
+    g.fillStyle(FUR).fillEllipse(58, Y(36), 58, 30);
+    g.fillEllipse(76, Y(38), 28, 32);
+    g.fillEllipse(40, Y(33), 30, 32);
+    g.fillStyle(LIGHT, 0.6).fillEllipse(56, Y(26), 48, 8);
+    g.fillStyle(DARK, 0.5).fillEllipse(58, Y(47), 50, 10);
+    // costillas al aire
+    g.fillStyle(0x2b0a0a, 0.85).fillRect(50, Y(32), 12, 11);
+    g.lineStyle(1.3, BONE);
+    g.lineBetween(51, Y(34), 61, Y(34));
+    g.lineBetween(51, Y(37), 61, Y(37));
+    g.lineBetween(51, Y(40), 61, Y(40));
+    // venas brillantes
+    g.lineStyle(1.5, GLOW, 0.85);
+    g.beginPath();
+    g.moveTo(44, Y(28)); g.lineTo(50, Y(29)); g.lineTo(54, Y(25)); g.lineTo(62, Y(27)); g.lineTo(68, Y(31));
+    g.strokePath();
+    g.beginPath();
+    g.moveTo(70, Y(44)); g.lineTo(76, Y(40)); g.lineTo(82, Y(42));
+    g.strokePath();
+    // pinchos de hueso en el lomo y cuernos en los hombros
+    g.fillStyle(BONE);
+    for (let x = 36; x <= 84; x += 8) g.fillTriangle(x - 3, Y(24), x + 3, Y(24), x + (x < 58 ? -1 : 2), Y(10 + Math.abs(x - 58) * 0.18));
+    g.fillTriangle(34, Y(25), 29, Y(11), 41, Y(22));
+
+    // patas cercanas
+    leg(34 + front, FUR);
+    leg(70 + rear, FUR);
+
+    // cabeza: de lado al correr; alzada y aullando en la pose howl
+    const cx = howl ? 24 : 24;
+    const cy = howl ? Y(22) : Y(30);
+    const tilt = howl ? 0.9 : 0.08;
+    const jaw = howl ? 7 : 3;
+    const P = (pts) => pts.map(([x, y]) => ({ x: cx + x * Math.cos(tilt) - y * Math.sin(tilt), y: cy + x * Math.sin(tilt) + y * Math.cos(tilt) }));
+    const C = (x, y) => P([[x, y]])[0];
+    g.fillStyle(FUR).fillEllipse(36, Y(33), 20, 22); // cuello
+    g.fillStyle(DARK).fillPoints(P([[-3, -8], [1, -21], [8, -9]]), true);
+    g.fillStyle(FUR).fillPoints(P([[-11, -8], [-9, -19], [-3, -8]]), true);
+    const c0 = C(0, 0);
+    g.fillStyle(FUR).fillCircle(c0.x, c0.y, 11);
+    g.fillPoints(P([[-6, -8], [-22, -1], [-22, 4], [-6, 5]]), true);
+    g.fillStyle(0x2b0a0a).fillPoints(P([[-6, 5], [-22, 4], [-20, 5 + jaw], [-6, 7 + jaw]]), true);
+    g.fillStyle(0x8e0000).fillPoints(P([[-8, 5], [-19, 4.5], [-18, 5 + jaw * 0.8], [-8, 6.5 + jaw]]), true);
+    g.fillStyle(FUR).fillPoints(P([[-6, 6 + jaw], [-20, 5 + jaw], [-18, 11 + jaw], [-4, 12 + jaw]]), true);
+    g.fillStyle(BONE);
+    g.fillPoints(P([[-9, 4], [-6, 4], [-7.5, 10 + jaw * 0.6]]), true);
+    g.fillPoints(P([[-17, 3.5], [-14, 3.5], [-15.5, 9 + jaw * 0.6]]), true);
+    g.fillPoints(P([[-12, 6 + jaw], [-9, 6 + jaw], [-10.5, jaw * 0.4]]), true);
+    const nose = C(-22, 0.5);
+    g.fillStyle(0x111111).fillCircle(nose.x, nose.y, 2.5);
+    const eye = C(-5, -3);
+    g.fillStyle(0xff1744, 0.4).fillCircle(eye.x, eye.y, 5);
+    g.fillStyle(0xff1744).fillCircle(eye.x, eye.y, 2.6);
+    g.fillStyle(0xffffff).fillCircle(eye.x - 0.6, eye.y - 0.6, 0.9);
+    const v1 = C(-2, -7);
+    const v2 = C(-12, 0);
+    g.lineStyle(1.3, GLOW, 0.85).lineBetween(v1.x, v1.y, v2.x, v2.y);
+  };
+  [0, 1, 2].forEach((f) => gen('wolf' + f, 100, 64, (gg) => drawWolf(gg, { f })));
+  gen('wolfHowl', 100, 64, (gg) => drawWolf(gg, { f: 1, howl: true }));
+
+  // ---------- Pájaro zombi (48x36; mira a la izquierda). f: 0 = alas arriba, 1 = medio, 2 = abajo ----------
+  const drawBird = (g, f) => {
+    const tip = [2, 17, 33][f];
+    const FEATH = 0x6b7a5a;
+    const DARK = 0x3f4a33;
+    const BONE = 0xeceff1;
+    g.fillStyle(DARK).fillPoints([{ x: 20, y: 17 }, { x: 34, y: 17 }, { x: 42, y: tip + (f === 0 ? 4 : f === 2 ? -4 : 0) }], true); // ala lejana
+    g.fillStyle(DARK).fillPoints([{ x: 34, y: 17 }, { x: 47, y: 13 }, { x: 47, y: 25 }, { x: 34, y: 23 }], true); // cola
+    g.fillStyle(FEATH).fillEllipse(25, 20, 28, 17);
+    g.fillStyle(0x8f9e7c).fillEllipse(23, 24, 20, 8);
+    g.fillStyle(0x8bc34a, 0.7).fillCircle(30, 18, 3).fillCircle(20, 22, 2.2); // carne podrida
+    g.lineStyle(1.2, BONE).lineBetween(21, 21, 29, 21);
+    g.lineBetween(21, 23.5, 29, 23.5); // costillas
+    g.fillStyle(FEATH).fillPoints([{ x: 18, y: 18 }, { x: 34, y: 18 }, { x: 46, y: tip }, { x: 32, y: tip + (f === 1 ? 5 : 0) }], true); // ala cercana
+    g.lineStyle(1.5, BONE).lineBetween(20, 18, 46, tip);
+    g.fillStyle(FEATH).fillCircle(12, 16, 7.5);
+    g.fillStyle(BONE).fillCircle(14, 12, 3.2); // cráneo al descubierto
+    g.fillStyle(0xffb300).fillPoints([{ x: 6, y: 14 }, { x: 0.5, y: 18 }, { x: 6, y: 21 }], true); // pico
+    g.lineStyle(1, 0x3e2723).lineBetween(1, 18, 6, 18);
+    g.fillStyle(0xff1744, 0.45).fillCircle(9, 14, 4.5);
+    g.fillStyle(0xff1744).fillCircle(9, 14, 2.3);
+    g.fillStyle(0xffffff).fillCircle(8.4, 13.4, 0.8);
+  };
+  [0, 1, 2].forEach((f) => gen('zbird' + f, 48, 36, (gg) => drawBird(gg, f)));
+  gen('birdShot', 14, 20, (gg) => {
+    gg.fillStyle(0x76ff03, 0.35).fillEllipse(7, 10, 14, 20);
+    gg.fillStyle(0xaeea00).fillEllipse(7, 11, 9, 15);
+    gg.fillStyle(0xffffff, 0.8).fillEllipse(5.5, 8, 2.5, 4);
+  });
+
+  // ---------- Tronco (56x62) y plataforma de madera (180x22) para la arena del lobo ----------
+  gen('trunk', 56, 62, (gg) => {
+    gg.fillStyle(0x4e342e).fillPoints([{ x: 0, y: 62 }, { x: 8, y: 48 }, { x: 48, y: 48 }, { x: 56, y: 62 }], true);
+    gg.fillStyle(0x6d4c41).fillRect(6, 8, 44, 54);
+    gg.fillStyle(0x5d4037).fillRect(14, 10, 3, 50).fillRect(30, 10, 3, 50).fillRect(42, 12, 2, 48);
+    gg.fillStyle(0xd7b98e).fillEllipse(28, 8, 44, 14);
+    gg.lineStyle(1, 0x9e7b50).strokeEllipse(28, 8, 32, 8);
+    gg.strokeEllipse(28, 8, 16, 4);
+    gg.lineStyle(1.5, 0x3e2723).strokeEllipse(28, 8, 44, 14);
+    gg.fillStyle(0x558b2f).fillRect(6, 52, 12, 4);
+  });
+  gen('platform', 180, 22, (gg) => {
+    gg.fillStyle(0x6d4c41).fillRect(0, 7, 180, 15);
+    gg.lineStyle(1, 0x4e342e);
+    for (let x = 30; x < 180; x += 30) gg.lineBetween(x, 7, x, 22);
+    gg.fillStyle(0x8d6e63).fillRect(0, 7, 180, 3);
+    gg.fillStyle(0x43a047).fillRect(0, 0, 180, 8);
+    gg.fillStyle(0x66bb6a).fillRect(0, 0, 180, 3);
+    gg.fillStyle(0x43a047);
+    for (let x = 0; x < 180; x += 10) gg.fillTriangle(x, 8, x + 6, 8, x + 3, 13);
+    gg.fillStyle(0x2e7d32).fillRect(24, 14, 2, 8).fillRect(96, 14, 2, 8).fillRect(150, 14, 2, 8);
+  });
+
+  // ================= Etapa 3: la jungla =================
+  gen('skyJungle', 800, 600, (gg) => {
+    gg.fillGradientStyle(0x264d3b, 0x264d3b, 0x9ccc9c, 0x9ccc9c, 1);
+    gg.fillRect(0, 0, 800, 600);
+    gg.fillStyle(0xffffff, 0.07);
+    gg.fillPoints([{ x: 120, y: 0 }, { x: 200, y: 0 }, { x: 330, y: 420 }, { x: 180, y: 420 }], true);
+    gg.fillPoints([{ x: 420, y: 0 }, { x: 480, y: 0 }, { x: 620, y: 420 }, { x: 500, y: 420 }], true);
+    gg.fillPoints([{ x: 640, y: 0 }, { x: 690, y: 0 }, { x: 790, y: 420 }, { x: 700, y: 420 }], true);
+  });
+  ridge('hillsJungle', 300, 0x3f7a58, (x) =>
+    165 + 38 * Math.sin((TAU * 2 * x) / 1024 + 1) + 20 * Math.sin((TAU * 6 * x) / 1024) + 8 * Math.sin((TAU * 13 * x) / 1024));
+  gen('vinesMid', 1024, 260, (gg) => {
+    gg.fillStyle(0x1f4d2b).fillRect(0, 222, 1024, 38);
+    for (let i = 0; i < 16; i++) {
+      const cx = 32 + i * 64;
+      const top = 70 + ((i * 53) % 6) * 22;
+      const r = 26 + ((i * 17) % 3) * 3;
+      gg.fillStyle(0x4e342e).fillRect(cx - 4, top + 10, 8, 230 - top);
+      gg.fillStyle(i % 2 ? 0x1b5e20 : 0x2e7d32);
+      gg.fillCircle(cx, top, r).fillCircle(cx - 10, top + 12, r * 0.65).fillCircle(cx + 10, top + 12, r * 0.65);
+      gg.lineStyle(1.5, 0x388e3c);
+      for (let k = -1; k <= 1; k++) gg.lineBetween(cx + k * 10, top + 14, cx + k * 12, top + 54 + ((i + k + 3) % 3) * 16);
+    }
+  });
+  gen('jungleGround', 128, 80, (gg) => {
+    gg.fillStyle(0x3b2c1d).fillRect(0, 0, 128, 80);
+    gg.fillStyle(0x2e7d32).fillRect(0, 0, 128, 10);
+    gg.fillStyle(0x558b2f).fillRect(0, 0, 128, 4);
+    gg.fillStyle(0x2e7d32);
+    for (let x = 0; x < 128; x += 8) gg.fillTriangle(x, 10, x + 6, 10, x + 3, 17);
+    gg.lineStyle(2, 0x5d4037);
+    gg.lineBetween(0, 28, 40, 38);
+    gg.lineBetween(40, 38, 70, 34);
+    gg.lineBetween(70, 34, 128, 46);
+    gg.lineBetween(20, 60, 60, 52);
+    gg.lineBetween(60, 52, 128, 66);
+    gg.fillStyle(0x4a6a35, 0.8);
+    for (let i = 0; i < 7; i++) gg.fillCircle(6 + ((i * 47) % 118), 22 + ((i * 31) % 50), 3);
+  });
+  gen('tree2', 130, 260, (gg) => {
+    gg.fillStyle(0x4e342e).fillPoints([{ x: 46, y: 260 }, { x: 52, y: 90 }, { x: 78, y: 90 }, { x: 86, y: 260 }], true);
+    gg.fillStyle(0x3e2723).fillRect(70, 100, 6, 150);
+    gg.fillStyle(0x4e342e).fillRect(60, 106, 64, 12); // rama gruesa donde se acomoda un gorila
+    gg.fillStyle(0x3e2723).fillRect(60, 114, 64, 4);
+    gg.fillStyle(0x1b5e20).fillCircle(65, 60, 50).fillCircle(28, 84, 28).fillCircle(102, 80, 26);
+    gg.fillStyle(0x2e7d32).fillCircle(58, 46, 30).fillCircle(90, 62, 20).fillCircle(32, 72, 16);
+    gg.fillStyle(0x43a047, 0.8).fillCircle(48, 36, 12).fillCircle(78, 50, 8);
+    gg.lineStyle(2, 0x2e7d32);
+    gg.lineBetween(30, 100, 28, 150);
+    gg.lineBetween(100, 98, 102, 170);
+    gg.lineBetween(46, 104, 44, 140);
+    gg.lineBetween(120, 118, 118, 156);
+  });
+  gen('tree3', 90, 230, (gg) => {
+    gg.fillStyle(0x6d4c41).fillPoints([{ x: 40, y: 230 }, { x: 46, y: 70 }, { x: 54, y: 70 }, { x: 53, y: 230 }], true);
+    gg.fillStyle(0x4e342e).fillRect(48, 80, 3, 140);
+    [-3.0, -2.5, -2.0, -1.57, -1.1, -0.6, -0.15, 0.4, 2.7].forEach((a, i) => {
+      const tx = 50 + Math.cos(a) * 42;
+      const ty = 66 + Math.sin(a) * 28 - 4;
+      gg.fillStyle(i % 2 ? 0x2e7d32 : 0x43a047).fillTriangle(50, 66, tx, ty, 50 + Math.cos(a + 0.5) * 20, 66 + Math.sin(a + 0.5) * 14);
+    });
+    gg.fillStyle(0x8d6e63).fillCircle(46, 72, 3).fillCircle(54, 74, 3);
+  });
+  gen('fern', 50, 34, (gg) => {
+    [-1.2, -0.7, -0.2, 0.3, 0.8, 1.3].forEach((a, i) => {
+      gg.fillStyle(i % 2 ? 0x2e7d32 : 0x43a047).fillTriangle(25, 34, 25 + Math.sin(a) * 30, 34 - Math.cos(a) * 30, 25 + Math.sin(a) * 18 + 6, 34 - Math.cos(a) * 18);
+    });
+  });
+  gen('bush2', 56, 40, (gg) => {
+    gg.fillStyle(0x2e7d32).fillEllipse(16, 26, 26, 22).fillEllipse(38, 24, 28, 24).fillEllipse(28, 16, 30, 24);
+    gg.fillStyle(0x43a047).fillEllipse(22, 14, 16, 12).fillEllipse(38, 18, 14, 10);
+    gg.fillStyle(0xf06292).fillCircle(14, 22, 3).fillCircle(32, 12, 3).fillCircle(44, 24, 3);
+    gg.fillStyle(0xffeb3b).fillCircle(14, 22, 1).fillCircle(32, 12, 1).fillCircle(44, 24, 1);
+  });
+  [
+    { key: 'root0', w: 58, h: 44 },
+    { key: 'root1', w: 48, h: 58 },
+  ].forEach(({ key, w, h }) =>
+    gen(key, w, h, (gg) => {
+      const pts = [{ x: 1, y: h - 1 }, { x: 5, y: h * 0.5 }, { x: w * 0.25, y: 6 }, { x: w * 0.5, y: 2 }, { x: w * 0.75, y: 6 }, { x: w - 5, y: h * 0.5 }, { x: w - 1, y: h - 1 }];
+      gg.fillStyle(0x5d4037).fillPoints(pts, true);
+      gg.lineStyle(2, 0x3e2723);
+      gg.lineBetween(w * 0.25, 8, w * 0.35, h - 2);
+      gg.lineBetween(w * 0.55, 4, w * 0.5, h - 2);
+      gg.lineBetween(w * 0.8, 10, w * 0.7, h - 2);
+      gg.fillStyle(0x558b2f, 0.9).fillCircle(w * 0.3, 10, 5).fillCircle(w * 0.62, 7, 4).fillCircle(w * 0.8, h * 0.4, 4);
+      gg.fillStyle(0x43a047).fillTriangle(w * 0.45, 4, w * 0.5, -1, w * 0.55, 6);
+      gg.lineStyle(1.5, 0x2b1b17).strokePoints(pts, true);
+    })
+  );
+
+  // ---------- Gorila mutante (64x64, mira a la izquierda; se escala x1.4). El rey: palette dorada, corona, x3.2 ----------
+  const drawGorilla = (g, o) => {
+    const { f = 1, king = false, up = false } = o;
+    const FUR = king ? 0x6d4c2f : 0x4a3f3a;
+    const DARK = king ? 0x4a3320 : 0x2b2523;
+    const SKIN = king ? 0xa1887f : 0x8d7a6a;
+    const GLOW = king ? 0xffd54f : 0xff6d00;
+    const BONE = 0xeceff1;
+    const dy = [0, 1, 0][f];
+    const sw = up ? 0 : [0, -5, 5][f];
+    const Y = (v) => v + dy;
+    const arm = (sx, col) => {
+      if (up) {
+        g.fillStyle(col).fillPoints([{ x: 22, y: Y(24) }, { x: 32, y: Y(26) }, { x: 20, y: 4 }, { x: 10, y: 8 }], true);
+        g.fillStyle(DARK).fillCircle(14, 5, 5.5);
+      } else {
+        g.fillStyle(col).fillPoints([{ x: 22, y: Y(24) }, { x: 34, y: Y(27) }, { x: 26 + sx, y: 57 }, { x: 14 + sx, y: 57 }], true);
+        g.fillStyle(DARK).fillCircle(20 + sx, 58, 5.5);
+      }
+    };
+    g.fillStyle(DARK).fillRect(40, 48, 10, 16).fillRect(50, 48, 10, 16);
+    g.fillStyle(FUR).fillEllipse(55, Y(40), 20, 22);
+    arm(-sw, DARK);
+    g.fillStyle(FUR).fillEllipse(38, Y(34), 42, 34);
+    g.fillEllipse(32, Y(25), 36, 26);
+    g.fillStyle(SKIN).fillEllipse(34, Y(39), 24, 18);
+    g.fillStyle(BONE);
+    for (let x = 34; x <= 56; x += 7) g.fillTriangle(x - 3, Y(20), x + 3, Y(20), x, Y(11 + (x - 34) * 0.1));
+    g.lineStyle(1.5, GLOW, 0.9);
+    g.beginPath();
+    g.moveTo(30, Y(24)); g.lineTo(36, Y(30)); g.lineTo(34, Y(36)); g.lineTo(40, Y(42));
+    g.strokePath();
+    g.beginPath();
+    g.moveTo(46, Y(26)); g.lineTo(50, Y(33)); g.lineTo(47, Y(40));
+    g.strokePath();
+    g.fillStyle(DARK).fillCircle(18, Y(24), 9.5);
+    g.fillStyle(SKIN).fillEllipse(14, Y(27), 11, 10);
+    g.fillStyle(DARK).fillRect(8, Y(19.5), 13, 3.5);
+    g.fillStyle(GLOW, 0.45).fillCircle(13, Y(23.5), 4.5);
+    g.fillStyle(GLOW).fillCircle(13, Y(23.5), 2.2);
+    g.fillStyle(0x111111).fillCircle(9, Y(28), 1).fillCircle(11.5, Y(28.5), 1);
+    g.fillStyle(0x3e2723).fillRect(8, Y(30.5), 10, 2.5);
+    g.fillStyle(BONE).fillTriangle(8, Y(31), 11, Y(31), 9.5, Y(25)).fillTriangle(15, Y(31), 18, Y(31), 16.5, Y(26));
+    if (king) {
+      g.fillStyle(0xffd54f).fillTriangle(10, Y(16), 12, Y(7), 15, Y(15)).fillTriangle(15, Y(15), 18, Y(5), 21, Y(15)).fillTriangle(21, Y(15), 24, Y(8), 26, Y(16));
+      g.lineStyle(1.2, 0x8e0000).lineBetween(16, Y(19), 20, Y(27));
+    }
+    g.fillStyle(FUR).fillRect(30, 48, 10, 16);
+    g.fillStyle(DARK).fillRect(29, 60, 12, 4);
+    arm(sw, FUR);
+  };
+  [0, 1, 2].forEach((f) => {
+    gen('gorilla' + f, 64, 64, (gg) => drawGorilla(gg, { f }));
+    gen('kingGorilla' + f, 64, 64, (gg) => drawGorilla(gg, { f, king: true }));
+  });
+  gen('kingUp', 64, 64, (gg) => drawGorilla(gg, { f: 1, king: true, up: true })); // brazos en alto: va a saltar o lanzar
+
+  // ---------- Hielo, roca y temblor de suelo ----------
+  gen('frostShot', 22, 22, (gg) => {
+    gg.fillStyle(0x80d8ff, 0.35).fillCircle(11, 11, 11);
+    gg.fillStyle(0xe1f5fe).fillPoints([{ x: 11, y: 1 }, { x: 20, y: 11 }, { x: 11, y: 21 }, { x: 2, y: 11 }], true);
+    gg.fillStyle(0x4fc3f7).fillPoints([{ x: 11, y: 5 }, { x: 16, y: 11 }, { x: 11, y: 17 }, { x: 6, y: 11 }], true);
+    gg.fillStyle(0xffffff).fillCircle(10, 9, 2);
+  });
+  gen('iceBlock', 56, 76, (gg) => {
+    gg.fillStyle(0xb3e5fc, 0.5).fillRoundedRect(2, 2, 52, 72, 8);
+    gg.fillStyle(0xe1f5fe, 0.45).fillRoundedRect(6, 6, 14, 64, 4);
+    gg.lineStyle(2, 0xffffff, 0.9).strokeRoundedRect(2, 2, 52, 72, 8);
+    gg.lineStyle(1.5, 0xffffff, 0.8);
+    gg.lineBetween(30, 8, 44, 30);
+    gg.lineBetween(14, 50, 28, 68);
+    gg.fillStyle(0xe1f5fe).fillTriangle(4, 74, 10, 62, 16, 74).fillTriangle(40, 74, 46, 64, 52, 74);
+  });
+  gen('boulder', 28, 28, (gg) => {
+    gg.fillStyle(0x6d4c41).fillCircle(14, 14, 13);
+    gg.fillStyle(0x8d6e63).fillCircle(11, 11, 8);
+    gg.lineStyle(1.5, 0x3e2723).strokeCircle(14, 14, 13);
+    gg.lineBetween(8, 18, 16, 14);
+    gg.lineBetween(16, 14, 20, 20);
+  });
+  gen('quake', 34, 30, (gg) => {
+    gg.fillStyle(0x6d4c41).fillPoints([{ x: 0, y: 30 }, { x: 8, y: 6 }, { x: 16, y: 30 }], true);
+    gg.fillPoints([{ x: 12, y: 30 }, { x: 20, y: 0 }, { x: 28, y: 30 }], true);
+    gg.fillPoints([{ x: 22, y: 30 }, { x: 30, y: 10 }, { x: 34, y: 30 }], true);
+    gg.fillStyle(0xb0875f).fillTriangle(8, 6, 11, 14, 5, 14).fillTriangle(20, 0, 24, 11, 16, 11);
+  });
+
+  // ================= Etapa 4: la aldea =================
+  gen('skyVillage', 800, 600, (gg) => {
+    gg.fillGradientStyle(0x3a2a5e, 0x3a2a5e, 0xff9a62, 0xff9a62, 1);
+    gg.fillRect(0, 0, 800, 600);
+    gg.fillStyle(0xffe0b2, 0.25).fillCircle(560, 330, 120);
+    gg.fillStyle(0xffcc80, 0.5).fillCircle(560, 330, 80);
+    gg.fillStyle(0xfff3e0).fillCircle(560, 330, 46);
+    gg.fillStyle(0xffffff, 0.7);
+    for (let i = 0; i < 24; i++) gg.fillRect(20 + ((i * 97) % 780), 10 + ((i * 53) % 150), 2, 2);
+  });
+  ridge('hillsVillage', 300, 0x6a4c6b, (x) =>
+    170 + 34 * Math.sin((TAU * 2 * x) / 1024 + 0.5) + 18 * Math.sin((TAU * 6 * x) / 1024) + 7 * Math.sin((TAU * 13 * x) / 1024));
+  // siluetas de casas, torre y chimeneas (cada casa dentro de su celda de 64 px: el tile es continuo)
+  gen('townMid', 1024, 260, (gg) => {
+    gg.fillStyle(0x3b2a47).fillRect(0, 226, 1024, 34);
+    for (let i = 0; i < 16; i++) {
+      const x0 = 4 + i * 64;
+      const w = 48 + ((i * 7) % 3) * 4;
+      const h = 44 + ((i * 29) % 5) * 12;
+      const top = 226 - h;
+      gg.fillStyle(i % 2 ? 0x2d2038 : 0x35263f).fillRect(x0, top, w, h);
+      gg.fillTriangle(x0 - 3, top, x0 + w + 3, top, x0 + w / 2, top - 26);
+      gg.fillStyle(0x2d2038).fillRect(x0 + w - 12, top - 22, 7, 16);
+      gg.fillStyle(0xffca28, 0.85);
+      gg.fillRect(x0 + 8, top + 12, 8, 10);
+      if (w > 50) gg.fillRect(x0 + w - 18, top + 12, 8, 10);
+    }
+  });
+  gen('cobble', 128, 80, (gg) => {
+    gg.fillStyle(0x5d5560).fillRect(0, 0, 128, 80);
+    gg.fillStyle(0x8a8190).fillRect(0, 0, 128, 7);
+    gg.lineStyle(1, 0x3a343f);
+    for (let r = 0; r < 4; r++) {
+      const y = 10 + r * 18;
+      gg.lineBetween(0, y, 128, y);
+      for (let x = (r % 2) * 16; x < 128; x += 32) gg.lineBetween(x, y, x, y + 18);
+    }
+    gg.fillStyle(0x6e6573, 0.8);
+    for (let i = 0; i < 9; i++) gg.fillRoundedRect(4 + ((i * 41) % 112), 12 + ((i * 23) % 56), 14, 8, 3);
+  });
+  gen('cottage0', 150, 120, (gg) => {
+    gg.fillStyle(0x8d6e63).fillRect(10, 46, 130, 74);
+    gg.lineStyle(1, 0x6d4c41);
+    for (let y = 56; y < 120; y += 12) gg.lineBetween(10, y, 140, y);
+    gg.fillStyle(0x5d4037).fillPoints([{ x: 0, y: 50 }, { x: 75, y: 4 }, { x: 150, y: 50 }], true);
+    gg.fillStyle(0xffca28).fillRect(24, 68, 24, 24).fillRect(102, 68, 24, 24);
+    gg.fillStyle(0x3e2723).fillRect(35, 68, 2, 24).fillRect(24, 79, 24, 2).fillRect(113, 68, 2, 24).fillRect(102, 79, 24, 2);
+    gg.fillStyle(0x3e2723).fillRect(64, 78, 22, 42);
+    gg.fillStyle(0x5d4037).fillRect(66, 80, 18, 40);
+  });
+  gen('cottage1', 120, 100, (gg) => {
+    gg.fillStyle(0xa1887f).fillRect(8, 38, 104, 62);
+    gg.fillStyle(0x6d4c41).fillRect(8, 38, 104, 4);
+    gg.fillStyle(0x4e342e).fillPoints([{ x: 0, y: 42 }, { x: 60, y: 2 }, { x: 120, y: 42 }], true);
+    gg.fillStyle(0x3e2723).fillRect(50, 62, 20, 38);
+    gg.fillStyle(0xffca28).fillRect(16, 56, 20, 20).fillRect(84, 56, 20, 20);
+    gg.fillStyle(0x3e2723).fillRect(25, 56, 2, 20).fillRect(16, 65, 20, 2).fillRect(93, 56, 2, 20).fillRect(84, 65, 20, 2);
+    gg.fillStyle(0x5d4037).fillRect(92, 8, 12, 28);
+  });
+  gen('fence', 90, 36, (gg) => {
+    gg.fillStyle(0x6d4c41).fillRect(0, 12, 90, 5).fillRect(0, 24, 90, 5);
+    for (let x = 4; x < 90; x += 18) gg.fillStyle(0x8d6e63).fillRect(x, 4, 8, 32).fillTriangle(x, 4, x + 8, 4, x + 4, 0);
+  });
+  gen('lamp', 24, 110, (gg) => {
+    gg.fillStyle(0xffca28, 0.25).fillCircle(12, 14, 12);
+    gg.fillStyle(0x37474f).fillRect(10, 22, 4, 88).fillRect(4, 104, 16, 6);
+    gg.fillStyle(0x37474f).fillRect(5, 6, 14, 3).fillRect(5, 20, 14, 3);
+    gg.fillStyle(0xffe082).fillRect(7, 9, 10, 11);
+  });
+  gen('hay', 60, 44, (gg) => {
+    gg.fillStyle(0xd4a537).fillEllipse(30, 30, 58, 28).fillEllipse(30, 20, 44, 28);
+    gg.lineStyle(1.5, 0xa67c00);
+    for (let i = 0; i < 6; i++) gg.lineBetween(12 + i * 7, 12 + (i % 2) * 6, 10 + i * 8, 40);
+  });
+  // obstáculos: barril y pila de cajas (mismas medidas que las rocas)
+  gen('barrel', 58, 44, (gg) => {
+    gg.fillStyle(0x8d6e63).fillRoundedRect(4, 2, 50, 40, 12);
+    gg.fillStyle(0xa1887f).fillRoundedRect(9, 4, 14, 36, 8);
+    gg.fillStyle(0x455a64).fillRect(4, 8, 50, 4).fillRect(4, 31, 50, 4);
+    gg.lineStyle(1.5, 0x3e2723).strokeRoundedRect(4, 2, 50, 40, 12);
+    gg.lineBetween(29, 12, 29, 31);
+  });
+  gen('crates', 48, 58, (gg) => {
+    gg.fillStyle(0x8d6e63).fillRect(2, 30, 44, 28).fillRect(8, 2, 32, 28);
+    gg.lineStyle(2, 0x5d4037);
+    gg.strokeRect(2, 30, 44, 28);
+    gg.strokeRect(8, 2, 32, 28);
+    gg.lineBetween(2, 30, 46, 58);
+    gg.lineBetween(46, 30, 2, 58);
+    gg.lineBetween(8, 2, 40, 30);
+    gg.lineBetween(40, 2, 8, 30);
+  });
+  // ráfaga de corrupción del titán y marca de espadazo
+  gen('corruptWave', 40, 44, (gg) => {
+    gg.fillStyle(0x7b1fa2, 0.35).fillEllipse(20, 28, 40, 30);
+    gg.fillStyle(0x4a148c).fillPoints([{ x: 0, y: 44 }, { x: 10, y: 8 }, { x: 20, y: 44 }], true);
+    gg.fillPoints([{ x: 14, y: 44 }, { x: 24, y: 0 }, { x: 36, y: 44 }], true);
+    gg.fillStyle(0xd500f9).fillTriangle(10, 8, 12, 24, 8, 24).fillTriangle(24, 0, 27, 22, 21, 22);
+  });
+  gen('slash', 46, 40, (gg) => {
+    gg.lineStyle(5, 0xffffff, 0.95);
+    gg.beginPath();
+    gg.arc(8, 20, 28, -1.0, 1.0, false);
+    gg.strokePath();
+    gg.lineStyle(2, 0xb3e5fc, 0.9);
+    gg.beginPath();
+    gg.arc(8, 20, 22, -0.8, 0.8, false);
+    gg.strokePath();
+  });
+
+  // ---------- Personas (aldeanos y aliado). f: 0 reposo, 1-2 pasos; wave = saluda; sword/attack = espada ----------
+  const drawPerson = (g, o) => {
+    const { f = 0, shirt = 0x8d6e63, pants = 0x5d4037, hair = 0x3e2723, hat = 0, apron = false, band = false, sword = false, attack = false, wave = false, armor = false } = o;
+    const l1 = [0, -4, 4][f] || 0;
+    const l2 = [0, 4, -4][f] || 0;
+    const dy = [0, 1, 0][f] || 0;
+    const Y = (v) => v + dy;
+    g.fillStyle(pants).fillRect(17 + l1, 44, 7, 15).fillRect(26 + l2, 44, 7, 15);
+    g.fillStyle(0x3e2723).fillRect(16 + l1, 58, 9, 6).fillRect(25 + l2, 58, 9, 6);
+    g.fillStyle(shirt).fillRect(18, Y(28), 5, 11);
+    g.fillStyle(0xf0c8a0).fillCircle(20.5, Y(40), 2.5);
+    g.fillStyle(shirt).fillRoundedRect(16, Y(25), 18, 21, 3);
+    g.fillStyle(0x000000, 0.12).fillRect(27, Y(25), 7, 21);
+    if (apron) g.fillStyle(0xeceff1).fillRect(19, Y(33), 12, 14);
+    g.fillStyle(0x3e2723).fillRect(16, Y(42), 18, 3);
+    if (sword) g.fillStyle(0x90a4ae).fillRect(16, Y(25), 18, 4).fillCircle(17, Y(26), 4); // hombrera de cuero y acero
+    g.fillStyle(0xf0c8a0).fillRect(22, Y(21), 5, 4);
+    g.fillCircle(25, Y(15), 8);
+    g.fillStyle(hair).fillPoints([{ x: 16, y: Y(14) }, { x: 17, y: Y(8) }, { x: 23, y: Y(4) }, { x: 30, y: Y(6) }, { x: 33, y: Y(12) }, { x: 30, y: Y(10) }, { x: 22, y: Y(9) }, { x: 18, y: Y(13) }], true);
+    g.fillStyle(0x000000).fillCircle(29.5, Y(15), 1.4);
+    g.lineStyle(1, 0x8d4a3a).lineBetween(28, Y(19.5), 31.5, Y(19));
+    if (hat) {
+      g.fillStyle(hat).fillEllipse(25, Y(8), 24, 5).fillRect(18, Y(1.5), 14, 7);
+      g.fillStyle(0x3e2723).fillRect(18, Y(6), 14, 2);
+    }
+    if (band) {
+      g.fillStyle(0xd32f2f).fillRect(16, Y(10), 18, 3);
+      g.fillTriangle(16, Y(11), 9, Y(9), 9, Y(15));
+    }
+    if (armor) {
+      // casco, peto y hombrera de acero
+      g.fillStyle(0xb0bec5).fillRoundedRect(16, Y(25), 18, 15, 3);
+      g.fillStyle(0x90a4ae).fillRect(27, Y(25), 7, 15);
+      g.fillStyle(0xeceff1).fillRect(18, Y(26), 3, 11);
+      g.lineStyle(1.2, 0xffd600).strokeRoundedRect(16, Y(25), 18, 15, 3);
+      g.fillStyle(0xb0bec5).fillCircle(32, Y(27), 4.5);
+      g.lineStyle(1, 0xffd600).strokeCircle(32, Y(27), 4.5);
+      const helmet = [{ x: 16, y: Y(14) }, { x: 17, y: Y(8) }, { x: 23, y: Y(3.5) }, { x: 30, y: Y(5) }, { x: 34, y: Y(12) }, { x: 31, y: Y(10.5) }, { x: 23, y: Y(9.5) }, { x: 18, y: Y(13) }];
+      g.fillStyle(0xb0bec5).fillPoints(helmet, true);
+      g.fillStyle(0xeceff1).fillPoints([{ x: 19, y: Y(6) }, { x: 28, y: Y(4.5) }, { x: 31, y: Y(7.5) }, { x: 22, y: Y(7) }], true);
+      g.lineStyle(1.2, 0x546e7a).strokePoints(helmet, true);
+    }
+    if (wave) {
+      g.fillStyle(shirt).fillPoints([{ x: 30, y: Y(27) }, { x: 35, y: Y(27) }, { x: 38, y: Y(10) }, { x: 33, y: Y(9) }], true);
+      g.fillStyle(0xf0c8a0).fillCircle(35.5, Y(8), 2.6);
+    } else if (sword) {
+      g.fillStyle(shirt).fillRect(31, Y(28), 7, 5);
+      g.fillStyle(0xf0c8a0).fillCircle(39, Y(30.5), 2.8);
+      const ang = attack ? 0.45 : -0.45;
+      const len = 24;
+      const hx = 39;
+      const hy = Y(30.5);
+      const ux = Math.cos(ang);
+      const uy = Math.sin(ang);
+      g.fillStyle(0xcfd8dc).fillPoints([{ x: hx - uy * 2, y: hy + ux * 2 }, { x: hx + ux * len, y: hy + uy * len }, { x: hx + uy * 2, y: hy - ux * 2 }], true);
+      g.lineStyle(3, 0x8d6e63).lineBetween(hx - uy * 5, hy + ux * 5, hx + uy * 5, hy - ux * 5);
+      g.lineStyle(1, 0xffffff, 0.8).lineBetween(hx, hy, hx + ux * len, hy + uy * len);
+    } else {
+      g.fillStyle(shirt).fillRect(31, Y(28), 5, 11);
+      g.fillStyle(0xf0c8a0).fillCircle(33.5, Y(40), 2.5);
+    }
+  };
+  const villagers = [
+    { shirt: 0x8d6e63, pants: 0x5d4037, hair: 0x3e2723, hat: 0xa1887f, apron: true },
+    { shirt: 0x5c7a99, pants: 0x37474f, hair: 0x8d6e63, hat: 0 },
+    { shirt: 0xa1887f, pants: 0x4e342e, hair: 0x212121, hat: 0x6d4c41, apron: false },
+  ];
+  villagers.forEach((v, i) => {
+    [0, 1, 2].forEach((f) => gen(`vill${i}${f}`, 44, 64, (gg) => drawPerson(gg, { ...v, f })));
+    gen(`vill${i}w`, 44, 64, (gg) => drawPerson(gg, { ...v, f: 0, wave: true }));
+  });
+  const allyLook = { shirt: 0x6d4c41, pants: 0x37474f, hair: 0x4e342e, band: true, sword: true };
+  [0, 1, 2].forEach((f) => gen('ally' + f, 62, 64, (gg) => drawPerson(gg, { ...allyLook, f })));
+  gen('allyAtk', 62, 64, (gg) => drawPerson(gg, { ...allyLook, f: 0, attack: true }));
+  // versión con armadura (texturas allyA0-2 y allyAAtk)
+  [0, 1, 2].forEach((f) => gen('allyA' + f, 62, 64, (gg) => drawPerson(gg, { ...allyLook, f, armor: true })));
+  gen('allyAAtk', 62, 64, (gg) => drawPerson(gg, { ...allyLook, f: 0, attack: true, armor: true }));
+
+  // ---------- Objetos para el aldeano: ración, escudo y piedra de afilar ----------
+  gen('ration', 22, 16, (gg) => {
+    gg.fillStyle(0xd7a45b).fillEllipse(11, 9, 22, 14);
+    gg.fillStyle(0xe8c07d).fillEllipse(10, 6, 14, 6);
+    gg.lineStyle(1.5, 0xa86f32);
+    gg.lineBetween(11, 4, 12, 13);
+    gg.lineBetween(16, 5, 17, 12);
+    gg.lineStyle(1, 0x8d5a2b).strokeEllipse(11, 9, 22, 14);
+  });
+  gen('shieldItem', 22, 26, (gg) => {
+    const sh = [{ x: 1, y: 2 }, { x: 21, y: 2 }, { x: 21, y: 14 }, { x: 11, y: 25 }, { x: 1, y: 14 }];
+    gg.fillStyle(0x90a4ae).fillPoints(sh, true);
+    gg.fillStyle(0x607d8b).fillPoints([{ x: 4, y: 5 }, { x: 18, y: 5 }, { x: 18, y: 13 }, { x: 11, y: 21 }, { x: 4, y: 13 }], true);
+    gg.fillStyle(0xffd600).fillRect(9.5, 6, 3, 13).fillRect(5.5, 10, 11, 3);
+    gg.lineStyle(1.5, 0x37474f).strokePoints(sh, true);
+  });
+  gen('whetItem', 28, 18, (gg) => {
+    gg.fillStyle(0x78909c).fillRoundedRect(2, 9, 24, 8, 3);
+    gg.fillStyle(0x90a4ae).fillRect(4, 9, 20, 3);
+    gg.fillStyle(0xcfd8dc).fillPoints([{ x: 3, y: 7 }, { x: 25, y: 3 }, { x: 25, y: 6 }, { x: 3, y: 9 }], true);
+    gg.lineStyle(1.5, 0xffee58);
+    gg.lineBetween(14, 2, 14, 0);
+    gg.lineBetween(18, 3, 20, 0.5);
+    gg.lineBetween(10, 3, 8, 0.5);
+  });
+
+  // ---------- Hombre corrompido (44x64; mira a la izquierda): espada en alto, ojos y venas violetas ----------
+  const drawCorrupted = (g, o) => {
+    const { f = 0, jump = false } = o;
+    const dy = jump ? 0 : [0, 1, 0][f];
+    const l1 = jump ? -5 : [0, -4, 4][f];
+    const l2 = jump ? 5 : [0, 4, -4][f];
+    const Y = (v) => v + dy;
+    const GLOW = 0xea80fc;
+    g.fillStyle(0x7b1fa2, 0.18).fillEllipse(22, 34, 40, 62);
+    const leg = (x) => {
+      g.fillStyle(0x3b2f2f).fillRect(x, 44, 7, 15);
+      g.fillStyle(0x1b1b1b).fillRect(x - 2, 58, 10, 6);
+    };
+    leg(14 + l1);
+    leg(24 + l2);
+    g.fillStyle(0x2a1f2d).fillRect(24, Y(30), 8, 4); // brazo de atrás
+    g.fillStyle(0x4e342e).fillRoundedRect(12, Y(24), 21, 22, 3);
+    g.fillStyle(0x2a1f2d).fillRect(26, Y(24), 7, 22);
+    g.fillStyle(0x4e342e);
+    g.fillTriangle(12, Y(46), 17, Y(46), 14, Y(52));
+    g.fillTriangle(20, Y(46), 26, Y(46), 23, Y(53));
+    g.fillTriangle(27, Y(46), 33, Y(46), 30, Y(51));
+    g.fillStyle(0x1b1b1b).fillRect(12, Y(41), 21, 3);
+    g.lineStyle(1.5, GLOW, 0.9);
+    g.beginPath();
+    g.moveTo(16, Y(26)); g.lineTo(21, Y(31)); g.lineTo(18, Y(36)); g.lineTo(24, Y(40));
+    g.strokePath();
+    g.beginPath();
+    g.moveTo(28, Y(28)); g.lineTo(26, Y(34)); g.lineTo(30, Y(39));
+    g.strokePath();
+    // brazo con la espada
+    g.fillStyle(0x4e342e).fillRect(6, Y(28), 9, 5);
+    g.fillStyle(0xb0a3b8).fillCircle(5, Y(30.5), 2.8);
+    const blade = (hx, hy, tx, ty) => {
+      const ang = Math.atan2(ty - hy, tx - hx);
+      const px = -Math.sin(ang);
+      const py = Math.cos(ang);
+      g.fillStyle(0x78909c).fillPoints([{ x: hx + px * 2, y: hy + py * 2 }, { x: tx, y: ty }, { x: hx - px * 2, y: hy - py * 2 }], true);
+      g.lineStyle(1.5, GLOW, 0.9).lineBetween(hx, hy, tx, ty);
+      g.lineStyle(3, 0x8d6e63).lineBetween(hx + px * 4, hy + py * 4, hx - px * 4, hy - py * 4);
+    };
+    if (jump) blade(5, Y(29), 1.5, Y(5));
+    else blade(5, Y(29), 3, Y(8));
+    // cabeza
+    g.fillStyle(0xb0a3b8).fillRect(19, Y(21), 5, 4);
+    g.fillCircle(21, Y(15), 8.5);
+    g.fillStyle(0x111111).fillPoints([{ x: 12, y: Y(12) }, { x: 14, y: Y(5) }, { x: 21, y: Y(3) }, { x: 28, y: Y(7) }, { x: 29, y: Y(13) }, { x: 25, y: Y(9) }, { x: 19, y: Y(9) }, { x: 15, y: Y(11) }], true);
+    g.fillStyle(GLOW, 0.4).fillCircle(15.5, Y(14), 4.5);
+    g.fillStyle(GLOW).fillCircle(15.5, Y(14), 2.2);
+    g.fillStyle(0xffffff).fillCircle(15, Y(13.5), 0.8);
+    g.lineStyle(1.2, GLOW, 0.9).lineBetween(18, Y(9), 21, Y(18));
+    g.lineBetween(24, Y(12), 27, Y(19));
+    g.fillStyle(0x1b1b1b).fillRect(13, Y(20), 8, 2.5);
+    g.fillStyle(0xeceff1).fillRect(14, Y(20), 1.6, 2).fillRect(17, Y(20), 1.6, 2);
+  };
+  [0, 1, 2].forEach((f) => gen('corr' + f, 44, 64, (gg) => drawCorrupted(gg, { f })));
+  gen('corrJump', 44, 64, (gg) => drawCorrupted(gg, { f: 1, jump: true }));
+
+  // ---------- Titán corrompido (120x122; mira a la izquierda; se escala x2.3) ----------
+  // pose: 'walk' (espada baja), 'raise' (espada en alto), 'slam' (espada clavada delante)
+  const drawTitan = (g, o) => {
+    const { f = 1, pose = 'walk' } = o;
+    const OY = 22;
+    const walking = pose === 'walk';
+    const dy = walking ? [0, 1, 0][f] : 0;
+    const l1 = walking ? [0, -6, 6][f] : -3;
+    const l2 = walking ? [0, 6, -6][f] : 3;
+    const Y = (v) => v + OY + dy;
+    const ARM = 0x2a1f3d;
+    const PLATE = 0x3a2c52;
+    const SKIN = 0x9e8fb0;
+    const GLOW = 0xd500f9;
+    const BONE = 0xeceff1;
+    g.fillStyle(0x6a1b9a, 0.16).fillEllipse(62, Y(40), 100, 110);
+    // piernas y botas
+    const leg = (x) => {
+      g.fillStyle(0x1a1226).fillRect(x, Y(62), 15, 122 - Y(62));
+      g.fillStyle(0x0f0a18).fillRect(x - 3, 108, 21, 14);
+    };
+    leg(48 + l1);
+    leg(72 + l2);
+    // brazo de atrás
+    g.fillStyle(ARM).fillRect(92, Y(28), 10, 28);
+    g.fillStyle(0x455a64).fillCircle(98, Y(58), 6);
+    // torso con placas, grietas brillantes y calavera
+    g.fillStyle(ARM).fillPoints([{ x: 46, y: Y(24) }, { x: 96, y: Y(24) }, { x: 101, y: Y(68) }, { x: 42, y: Y(68) }], true);
+    g.fillStyle(PLATE).fillPoints([{ x: 54, y: Y(30) }, { x: 88, y: Y(30) }, { x: 90, y: Y(60) }, { x: 52, y: Y(60) }], true);
+    g.lineStyle(2, GLOW, 0.95);
+    g.beginPath();
+    g.moveTo(62, Y(32)); g.lineTo(68, Y(42)); g.lineTo(62, Y(50)); g.lineTo(72, Y(58));
+    g.strokePath();
+    g.beginPath();
+    g.moveTo(82, Y(34)); g.lineTo(78, Y(44)); g.lineTo(84, Y(52));
+    g.strokePath();
+    g.fillStyle(BONE).fillCircle(70, Y(45), 5).fillRect(67, Y(48), 6, 4);
+    g.fillStyle(0x111111).fillCircle(68, Y(44), 1.4).fillCircle(72, Y(44), 1.4);
+    g.fillStyle(0x1a1226).fillRect(44, Y(62), 56, 6);
+    // hombreras con pinchos
+    g.fillStyle(0x37474f).fillCircle(50, Y(26), 11).fillCircle(92, Y(26), 11);
+    g.fillStyle(BONE);
+    g.fillTriangle(41, Y(22), 45, Y(8), 52, Y(18));
+    g.fillTriangle(54, Y(16), 58, Y(3), 62, Y(15));
+    g.fillTriangle(84, Y(16), 88, Y(3), 92, Y(15));
+    g.fillTriangle(94, Y(18), 99, Y(8), 102, Y(22));
+    // cabeza: cuernos, ojos violetas, colmillos, barba
+    g.fillStyle(SKIN).fillCircle(70, Y(12), 11);
+    g.fillStyle(BONE);
+    g.fillTriangle(60, Y(9), 52, Y(-3), 64, Y(3));
+    g.fillTriangle(80, Y(9), 88, Y(-3), 76, Y(3));
+    g.fillStyle(0x111111).fillTriangle(60, Y(18), 80, Y(18), 70, Y(30));
+    g.fillStyle(GLOW, 0.45).fillCircle(65, Y(11), 5).fillCircle(75, Y(11), 5);
+    g.fillStyle(GLOW).fillCircle(65, Y(11), 2.4).fillCircle(75, Y(11), 2.4);
+    g.fillStyle(BONE).fillTriangle(64, Y(18), 67, Y(18), 65.5, Y(23)).fillTriangle(73, Y(18), 76, Y(18), 74.5, Y(23));
+    g.lineStyle(1.5, GLOW, 0.9).lineBetween(70, Y(2), 70, Y(9));
+    // espada gigante y brazo de delante
+    const handBy = { walk: [40, 58, 2.2, 40], raise: [44, 18, -2.5, 46], slam: [34, 48, 1.9, 46] }[pose];
+    const [hx, hy0, ang, len] = handBy;
+    const hy = Y(hy0);
+    g.lineStyle(11, ARM).lineBetween(52, Y(32), hx, hy);
+    g.fillStyle(0x455a64).fillCircle(hx, hy, 7);
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    const tip = { x: hx + ux * len, y: hy + uy * len };
+    g.fillStyle(0x90a4ae).fillPoints([{ x: hx - uy * 6, y: hy + ux * 6 }, tip, { x: hx + uy * 6, y: hy - ux * 6 }], true);
+    g.lineStyle(2, GLOW, 0.9).lineBetween(hx, hy, tip.x, tip.y);
+    g.lineStyle(5, 0xffd54f).lineBetween(hx - uy * 11, hy + ux * 11, hx + uy * 11, hy - ux * 11);
+    g.lineStyle(5, 0x3e2723).lineBetween(hx, hy, hx - ux * 12, hy - uy * 12);
+  };
+  [0, 1, 2].forEach((f) => gen('titan' + f, 120, 122, (gg) => drawTitan(gg, { f })));
+  gen('titanRaise', 120, 122, (gg) => drawTitan(gg, { pose: 'raise' }));
+  gen('titanSlam', 120, 122, (gg) => drawTitan(gg, { pose: 'slam' }));
+
+  // ---------- Colmillo lanzado por el lobo (30x12; la punta mira a la izquierda) ----------
+  gen('fang', 30, 12, (gg) => {
+    gg.fillStyle(0xb2ff59, 0.3).fillEllipse(15, 6, 30, 12);
+    gg.fillStyle(0xeceff1).fillPoints([{ x: 0, y: 6 }, { x: 22, y: 0.5 }, { x: 30, y: 6 }, { x: 22, y: 11.5 }], true);
+    gg.fillStyle(0xcfd8dc).fillPoints([{ x: 0, y: 6 }, { x: 22, y: 6 }, { x: 22, y: 11.5 }], true);
+  });
 
   // ---------- Suelo rocoso (128x80, tileable) ----------
   gen('ground', 128, 80, (gg) => {
