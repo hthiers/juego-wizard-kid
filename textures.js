@@ -1465,5 +1465,255 @@ function buildTextures(scene) {
     })
   );
 
+  // ================= ETAPA 5: vista de espaldas y titán colosal =================
+  // ---------- Niño de espaldas (52x64): capa roja, pelo castaño, botas azules ----------
+  // l1/l2 = paso, up1/up2 = pie levantado, cape = vaivén de la capa, cast = brazo derecho arriba con magia
+  const drawKidBack = (g, o) => {
+    const { dy = 0, l1 = 0, l2 = 0, up1 = 0, up2 = 0, cape = 0, cast = false, armor = false } = o;
+    const Y = (v) => v + dy;
+    const leg = (x, up) => {
+      g.fillStyle(0x1565c0).fillRect(x, 45, 7, 13 - up);
+      g.fillStyle(0xffd600).fillRect(x - 1, 56 - up, 9, 2);
+      g.fillStyle(0x1e88e5).fillRect(x - 1, 58 - up, 9, 6);
+      if (armor) g.fillStyle(0x90a4ae).fillRect(x, 48, 7, 6 - Math.min(up, 4));
+    };
+    leg(18 + l1, up1);
+    leg(27 + l2, up2);
+    // torso y cinturón
+    g.fillStyle(0x1565c0).fillRoundedRect(16, Y(24), 20, 23, 4);
+    g.fillStyle(0xffd600).fillRect(16, Y(42), 20, 4);
+    // brazo izquierdo, colgando
+    g.fillStyle(0x1565c0).fillRect(11, Y(26), 6, 13);
+    g.fillStyle(0xffd600).fillRect(11, Y(37), 6, 2);
+    g.fillStyle(0xffcc99).fillCircle(14, Y(41), 2.8);
+    // brazo derecho: abajo, o arriba lanzando magia hacia el fondo
+    if (cast) {
+      g.fillStyle(0x1565c0).fillRect(35, Y(8), 6, 19);
+      g.fillStyle(0xffd600).fillRect(35, Y(8), 6, 2);
+      g.fillStyle(0xffcc99).fillCircle(38, Y(5), 3);
+      g.fillStyle(0x4dd0e1, 0.35).fillCircle(38, Y(3), 8);
+      g.fillStyle(0x80deea, 0.8).fillCircle(38, Y(3), 5);
+      g.fillStyle(0xffffff).fillCircle(38, Y(3), 2.4);
+    } else {
+      g.fillStyle(0x1565c0).fillRect(35, Y(26), 6, 13);
+      g.fillStyle(0xffd600).fillRect(35, Y(37), 6, 2);
+      g.fillStyle(0xffcc99).fillCircle(38, Y(41), 2.8);
+      g.fillStyle(0x80deea, 0.7).fillCircle(38, Y(42), 3.5);
+    }
+    // capa: tapa la espalda y ondea
+    const cp = [
+      { x: 17, y: Y(23) }, { x: 35, y: Y(23) },
+      { x: 39 + cape, y: 55 }, { x: 33 + cape, y: 58 }, { x: 26 + cape, y: 56 }, { x: 19 + cape, y: 58 }, { x: 13 + cape, y: 55 },
+    ];
+    g.fillStyle(0xd32f2f).fillPoints(cp, true);
+    g.fillStyle(0xa31515).fillPoints([{ x: 24, y: Y(26) }, { x: 28, y: Y(26) }, { x: 29 + cape, y: 56 }, { x: 23 + cape, y: 56 }], true);
+    g.lineStyle(1, 0xef5350).strokePoints(cp, true);
+    g.fillStyle(0xffd600).fillCircle(18, Y(24), 2).fillCircle(34, Y(24), 2); // broches de la capa
+    if (armor) {
+      g.fillStyle(0xb0bec5).fillCircle(15, Y(26), 5).fillCircle(37, Y(26), 5);
+      g.lineStyle(1, 0xffd600).strokeCircle(15, Y(26), 5).strokeCircle(37, Y(26), 5);
+    }
+    // cabeza de espaldas: orejas, nuca y pelo
+    g.fillStyle(0xe0a87c).fillRect(23, Y(19), 6, 5);
+    g.fillStyle(0xffcc99).fillCircle(17.5, Y(14), 2.4).fillCircle(34.5, Y(14), 2.4);
+    g.fillStyle(0x4e342e).fillCircle(26, Y(12), 9.5);
+    g.fillTriangle(17, Y(10), 22, Y(1), 26, Y(6));
+    g.fillTriangle(24, Y(4), 30, Y(0), 33, Y(8));
+    g.fillTriangle(17, Y(16), 26, Y(20), 35, Y(16));
+    g.fillStyle(0x6d4c41).fillTriangle(22, Y(6), 27, Y(3), 26, Y(10));
+    if (armor) {
+      g.fillStyle(0xb0bec5).fillEllipse(26, Y(9), 21, 14);
+      g.fillStyle(0xeceff1).fillEllipse(22, Y(6), 7, 4);
+      g.lineStyle(1.2, 0x546e7a).strokeEllipse(26, Y(9), 21, 14);
+      g.fillStyle(0xd32f2f).fillRect(25, Y(1), 3, 9); // penacho
+    }
+  };
+  const kidBackPoses = {
+    kidB0: {},
+    kidB1: { dy: 1, l1: -2, up1: 4, cape: -2 },
+    kidB2: { cape: 1 },
+    kidB3: { dy: 1, l2: 2, up2: 4, cape: 2 },
+    kidBJump: { l1: -2, l2: 2, up1: 5, up2: 5, cape: -3 },
+    kidBCast: { cast: true, cape: 1 },
+  };
+  Object.entries(kidBackPoses).forEach(([key, pose]) => {
+    gen(key, 52, 64, (gg) => drawKidBack(gg, pose));
+    gen(key + 'A', 52, 64, (gg) => drawKidBack(gg, { ...pose, armor: true }));
+  });
+
+  // ---------- Amigo de espaldas (52x64): pañuelo rojo, espada en la derecha ----------
+  const drawAllyBack = (g, o) => {
+    const { f = 0, attack = false, armor = false } = o;
+    const l1 = [0, -3, 3][f];
+    const l2 = [0, 3, -3][f];
+    const dy = [0, 1, 0][f];
+    const Y = (v) => v + dy;
+    g.fillStyle(0x37474f).fillRect(18 + l1, 44, 7, 15).fillRect(27 + l2, 44, 7, 15);
+    g.fillStyle(0x3e2723).fillRect(17 + l1, 58, 9, 6).fillRect(26 + l2, 58, 9, 6);
+    g.fillStyle(0x6d4c41).fillRoundedRect(16, Y(24), 20, 22, 3);
+    g.fillStyle(0x5d4037).fillRect(25, Y(25), 2, 20);
+    g.fillStyle(0x3e2723).fillRect(16, Y(41), 20, 3);
+    g.fillStyle(0x6d4c41).fillRect(11, Y(26), 6, 13);
+    g.fillStyle(0xf0c8a0).fillCircle(14, Y(41), 2.6);
+    if (armor) {
+      g.fillStyle(0xb0bec5).fillRoundedRect(16, Y(24), 20, 15, 3);
+      g.lineStyle(1.2, 0xffd600).strokeRoundedRect(16, Y(24), 20, 15, 3);
+    }
+    // brazo derecho con espada (en reposo apunta arriba; al atacar, alzada sobre la cabeza)
+    const hx = 38;
+    const hy = attack ? Y(6) : Y(36);
+    g.fillStyle(0x6d4c41).fillRect(35, Math.min(hy, Y(26)), 6, Math.abs(Y(26) - hy) + 4);
+    g.fillStyle(0xf0c8a0).fillCircle(hx, hy, 2.8);
+    const len = attack ? 26 : 22;
+    const ang = attack ? -1.25 : -1.15;
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    g.fillStyle(0xcfd8dc).fillPoints([{ x: hx - uy * 2, y: hy + ux * 2 }, { x: hx + ux * len, y: hy + uy * len }, { x: hx + uy * 2, y: hy - ux * 2 }], true);
+    g.lineStyle(3, 0x8d6e63).lineBetween(hx - 5, hy, hx + 5, hy);
+    if (armor) g.fillStyle(0x90a4ae).fillCircle(15, Y(26), 4.5).fillCircle(37, Y(26), 4.5);
+    // cabeza de espaldas con pañuelo rojo y sus puntas
+    g.fillStyle(0xf0c8a0).fillRect(23, Y(19), 6, 5);
+    g.fillStyle(0xf0c8a0).fillCircle(17.5, Y(14), 2.2).fillCircle(34.5, Y(14), 2.2);
+    g.fillStyle(0x4e342e).fillCircle(26, Y(13), 9);
+    if (armor) {
+      g.fillStyle(0xb0bec5).fillEllipse(26, Y(9), 20, 13);
+      g.lineStyle(1.2, 0x546e7a).strokeEllipse(26, Y(9), 20, 13);
+    }
+    g.fillStyle(0xd32f2f).fillRect(17, Y(9), 18, 3);
+    g.fillTriangle(24, Y(11), 20, Y(21), 25, Y(19));
+    g.fillTriangle(27, Y(11), 30, Y(22), 25, Y(19));
+  };
+  [0, 1, 2].forEach((f) => {
+    gen('allyB' + f, 52, 64, (gg) => drawAllyBack(gg, { f }));
+    gen('allyBA' + f, 52, 64, (gg) => drawAllyBack(gg, { f, armor: true }));
+  });
+  gen('allyBAtk', 52, 64, (gg) => drawAllyBack(gg, { attack: true }));
+  gen('allyBAAtk', 52, 64, (gg) => drawAllyBack(gg, { attack: true, armor: true }));
+
+  // ---------- Escenario final: cielo oscuro, ruinas en el horizonte y suelo ----------
+  gen('finalSky', 800, 600, (gg) => {
+    const bands = [0x05030c, 0x08051a, 0x0d0722, 0x140a2a, 0x1d0c2e, 0x2a0d2c, 0x3a0f26, 0x4a1220];
+    bands.forEach((c, i) => gg.fillStyle(c).fillRect(0, i * 60, 800, 61));
+    gg.fillStyle(0x4a1220).fillRect(0, 480, 800, 120);
+    for (let i = 0; i < 90; i++) {
+      gg.fillStyle(0xffffff, Phaser.Math.FloatBetween(0.2, 0.8)).fillCircle(Phaser.Math.Between(0, 800), Phaser.Math.Between(0, 300), Phaser.Math.FloatBetween(0.6, 1.6));
+    }
+    gg.fillStyle(0xb71c1c, 0.25).fillCircle(660, 110, 70); // luna roja
+    gg.fillStyle(0xe53935, 0.8).fillCircle(660, 110, 42);
+    gg.fillStyle(0xc62828).fillCircle(648, 100, 9).fillCircle(672, 122, 6);
+  });
+  gen('finalRuins', 800, 190, (gg) => {
+    // brillo rojo del horizonte, detrás de las ruinas
+    gg.fillStyle(0xff3d00, 0.12).fillRect(0, 30, 800, 60);
+    gg.fillStyle(0x0a0610);
+    const top = [];
+    for (let x = 0; x <= 800; x += 20) top.push({ x, y: 70 + Phaser.Math.Between(-8, 8) });
+    gg.fillPoints([{ x: 0, y: 190 }, ...top, { x: 800, y: 190 }], true);
+    // torres rotas
+    [[40, 40, 60], [150, 26, 90], [300, 34, 40], [540, 30, 75], [690, 44, 100], [760, 22, 55]].forEach(([x, w, h]) => {
+      gg.fillRect(x, 70 - h, w, h + 10);
+      gg.fillTriangle(x, 70 - h, x + w * 0.4, 70 - h - 14, x + w * 0.7, 70 - h);
+      gg.fillStyle(0xff6e40, 0.6).fillRect(x + w * 0.4, 70 - h * 0.6, 4, 6);
+      gg.fillStyle(0x0a0610);
+    });
+  });
+  gen('finalFloor', 800, 120, (gg) => {
+    gg.fillStyle(0x1a1420).fillRect(0, 0, 800, 120);
+    gg.fillStyle(0x2a2233).fillRect(0, 0, 800, 6);
+    gg.lineStyle(1, 0x2f2638);
+    for (let i = -10; i <= 10; i++) gg.lineBetween(400 + i * 30, 0, 400 + i * 120, 120); // líneas de fuga hacia el titán
+    for (let y = 18; y < 120; y += y * 0.5) gg.lineBetween(0, y, 800, y);
+    for (let i = 0; i < 40; i++) gg.fillStyle(0x0e0a12).fillCircle(Phaser.Math.Between(0, 800), Phaser.Math.Between(8, 118), Phaser.Math.FloatBetween(1, 3));
+  });
+
+  // ---------- Titán colosal (por piezas para animarlo) ----------
+  const STONE = 0x2b2233;
+  const STONE_L = 0x3d3147;
+  const STONE_D = 0x1a141f;
+  const CRACK = 0xd500f9;
+  // Torso con hombros y brazos que bajan hacia las manos (560x340; la base queda bajo el horizonte)
+  gen('colBody', 560, 340, (gg) => {
+    gg.fillStyle(STONE_D).fillEllipse(80, 90, 150, 120).fillEllipse(480, 90, 150, 120); // hombros
+    gg.fillStyle(STONE).fillPoints([{ x: 150, y: 40 }, { x: 410, y: 40 }, { x: 450, y: 140 }, { x: 400, y: 340 }, { x: 160, y: 340 }, { x: 110, y: 140 }], true);
+    gg.fillStyle(STONE_L).fillPoints([{ x: 170, y: 50 }, { x: 280, y: 46 }, { x: 270, y: 150 }, { x: 150, y: 140 }], true);
+    gg.fillStyle(STONE).fillEllipse(80, 80, 130, 100).fillEllipse(480, 80, 130, 100);
+    gg.fillStyle(STONE_L).fillEllipse(70, 64, 70, 40).fillEllipse(470, 64, 70, 40);
+    // brazos (de los hombros hacia abajo y afuera)
+    gg.fillStyle(STONE_D).fillPoints([{ x: 30, y: 100 }, { x: 100, y: 110 }, { x: 70, y: 190 }, { x: 10, y: 180 }], true);
+    gg.fillPoints([{ x: 530, y: 100 }, { x: 460, y: 110 }, { x: 490, y: 190 }, { x: 550, y: 180 }], true);
+    // pinchos en los hombros
+    [[40, 40], [80, 26], [120, 40], [440, 40], [480, 26], [520, 40]].forEach(([x, y]) => gg.fillStyle(STONE_D).fillTriangle(x - 12, y + 20, x, y - 30, x + 12, y + 20));
+    // grietas brillantes
+    gg.lineStyle(4, CRACK, 0.85);
+    [[[200, 80], [230, 130], [215, 180], [240, 240]], [[360, 70], [340, 120], [370, 170]], [[60, 100], [80, 150], [60, 200]], [[500, 110], [480, 160], [500, 210]], [[180, 260], [220, 300], [200, 340]], [[380, 250], [350, 300]]].forEach((pts) => {
+      gg.beginPath();
+      gg.moveTo(pts[0][0], pts[0][1]);
+      pts.slice(1).forEach(([x, y]) => gg.lineTo(x, y));
+      gg.strokePath();
+    });
+    // hueco del núcleo (el núcleo es otra imagen)
+    gg.fillStyle(0x0a0610).fillCircle(280, 150, 46);
+    gg.lineStyle(5, STONE_D).strokeCircle(280, 150, 48);
+  });
+  gen('colCore', 90, 90, (gg) => {
+    gg.fillStyle(0xd500f9, 0.3).fillCircle(45, 45, 45);
+    gg.fillStyle(0xaa00ff).fillCircle(45, 45, 32);
+    gg.fillStyle(0xe040fb).fillCircle(45, 45, 22);
+    gg.fillStyle(0xffffff, 0.9).fillCircle(40, 40, 8);
+  });
+  const drawColHead = (gg, open) => {
+    // cuernos
+    gg.fillStyle(STONE_D).fillPoints([{ x: 40, y: 70 }, { x: 4, y: 4 }, { x: 60, y: 50 }], true);
+    gg.fillPoints([{ x: 160, y: 70 }, { x: 196, y: 4 }, { x: 140, y: 50 }], true);
+    // cráneo y mandíbula
+    gg.fillStyle(STONE).fillRoundedRect(36, 30, 128, 120, 34);
+    gg.fillStyle(STONE_L).fillRoundedRect(46, 36, 60, 40, 18);
+    gg.fillStyle(STONE_D).fillRect(36, 70, 128, 14); // ceño
+    if (open) {
+      gg.fillStyle(0x1a0505).fillRoundedRect(62, 112, 76, 56, 14);
+      gg.fillStyle(0xff6d00).fillEllipse(100, 145, 56, 34);
+      gg.fillStyle(0xffd600).fillEllipse(100, 148, 30, 18);
+      gg.fillStyle(STONE).fillRoundedRect(56, 158, 88, 26, 10);
+    } else {
+      gg.fillStyle(STONE).fillRoundedRect(56, 120, 88, 36, 10);
+      gg.lineStyle(3, STONE_D).lineBetween(64, 132, 136, 132);
+    }
+    gg.fillStyle(0xe8e4d0);
+    [70, 88, 106, 124].forEach((x) => gg.fillTriangle(x, open ? 112 : 126, x + 10, open ? 112 : 126, x + 5, open ? 124 : 136));
+    gg.fillStyle(0x0a0610).fillEllipse(72, 96, 34, 22).fillEllipse(128, 96, 34, 22); // cuencas (los ojos son otra imagen)
+    gg.lineStyle(3, CRACK, 0.8).lineBetween(100, 34, 92, 60).lineBetween(92, 60, 104, 74);
+  };
+  gen('colHead', 200, 190, (gg) => drawColHead(gg, false));
+  gen('colHeadOpen', 200, 190, (gg) => drawColHead(gg, true));
+  gen('colEye', 34, 20, (gg) => {
+    gg.fillStyle(0xff1744, 0.4).fillEllipse(17, 10, 34, 20);
+    gg.fillStyle(0xff5252).fillEllipse(17, 10, 22, 12);
+    gg.fillStyle(0xffff8d).fillEllipse(17, 10, 8, 6);
+  });
+  // Mano gigante (puño con garras), mira hacia la derecha; la otra se voltea
+  gen('colHand', 150, 160, (gg) => {
+    gg.fillStyle(STONE_D).fillRoundedRect(30, 0, 70, 60, 16); // muñeca
+    gg.fillStyle(STONE).fillRoundedRect(10, 40, 130, 90, 30);
+    gg.fillStyle(STONE_L).fillRoundedRect(22, 48, 60, 30, 14);
+    [20, 50, 80, 110].forEach((x) => {
+      gg.fillStyle(STONE).fillRoundedRect(x, 110, 26, 36, 10);
+      gg.fillStyle(0xe8e4d0).fillTriangle(x + 4, 142, x + 22, 142, x + 13, 160);
+    });
+    gg.lineStyle(3, CRACK, 0.8).lineBetween(60, 50, 80, 90).lineBetween(80, 90, 70, 120);
+  });
+  // Bola de fuego (se agranda al acercarse)
+  gen('fireball', 48, 48, (gg) => {
+    gg.fillStyle(0xff3d00, 0.35).fillCircle(24, 24, 24);
+    gg.fillStyle(0xff6d00).fillCircle(24, 24, 17);
+    gg.fillStyle(0xffab00).fillCircle(24, 24, 11);
+    gg.fillStyle(0xffff8d).fillCircle(22, 22, 5);
+  });
+  // Corazón que cae del cielo (curación durante la pelea final)
+  gen('skyHeart', 26, 24, (gg) => {
+    gg.fillStyle(0xffffff, 0.35).fillCircle(13, 12, 13);
+    gg.fillStyle(0xff5252).fillCircle(8, 9, 6).fillCircle(18, 9, 6).fillTriangle(2, 11, 24, 11, 13, 23);
+    gg.fillStyle(0xffffff).fillCircle(7, 7, 2);
+  });
+
   g.destroy();
 }

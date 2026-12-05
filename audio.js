@@ -148,7 +148,7 @@ class GameAudio {
       this.timer = null;
     }
     this.mode = mode;
-    this.stepDur = mode === 'boss' ? 0.15 : mode === 'forest' ? 0.2 : mode === 'jungle' ? 0.18 : mode === 'village' ? 0.19 : STEP;
+    this.stepDur = mode === 'boss' ? 0.15 : mode === 'forest' ? 0.2 : mode === 'jungle' ? 0.18 : mode === 'village' ? 0.19 : mode === 'final' ? 0.16 : STEP;
     const now = this.ctx.currentTime;
     this.music.gain.cancelScheduledValues(now);
     this.music.gain.setValueAtTime(0.0001, now);
@@ -182,6 +182,7 @@ class GameAudio {
     if (this.mode === 'forest') return this.playForestStep(step, t);
     if (this.mode === 'jungle') return this.playJungleStep(step, t);
     if (this.mode === 'village') return this.playVillageStep(step, t);
+    if (this.mode === 'final') return this.playFinalStep(step, t);
     const bar = Math.floor(step / 8) % 4;
     const i = step % 8;
     const loop = Math.floor(step / 32);
@@ -318,6 +319,38 @@ class GameAudio {
     if (melody[bar][i]) this.tone(t, melody[bar][i], 0, 0.22, 'triangle', 0.1, m);
     if (i === 0 || i === 3 || i === 6) this.tone(t, 120, 60, 0.16, 'sine', 0.5, m); // tambor sordo
     if (i === 2 || i === 6) this.noise(t, 0.08, 0.1, 'bandpass', 1500, m);
+  }
+
+  // Pista del titán colosal: Do menor, órgano oscuro, campanas y tambores de guerra
+  playFinalStep(step, t) {
+    const bar = Math.floor(step / 8) % 4;
+    const i = step % 8;
+    const loop = Math.floor(step / 32);
+    const m = this.music;
+    const roots = [65.41, 51.91, 58.27, 49];
+    const chords = [
+      [261.63, 311.13, 392],
+      [207.65, 261.63, 311.13],
+      [233.08, 293.66, 349.23],
+      [196, 246.94, 293.66],
+    ];
+    const melody = [
+      [523.25, 0, 0, 622.25, 0, 587.33, 523.25, 0],
+      [415.3, 0, 0, 523.25, 0, 466.16, 415.3, 0],
+      [466.16, 0, 0, 587.33, 0, 698.46, 622.25, 0],
+      [587.33, 0, 493.88, 0, 392, 0, 493.88, 0],
+    ];
+    if (i === 0) chords[bar].forEach((f) => this.tone(t, f, 0, this.stepDur * 7.5, 'sawtooth', 0.025, m)); // órgano
+    const bf = i % 4 === 3 ? roots[bar] * 2 : roots[bar];
+    this.tone(t, bf, 0, this.stepDur * 1.3, 'triangle', 0.34, m);
+    if (loop === 1 && melody[bar][i]) this.tone(t, melody[bar][i], 0, 0.3, 'square', 0.05, m);
+    if (i === 0 && bar % 2 === 0) this.tone(t, 1046.5, 0, 1.2, 'sine', 0.06, m); // campana
+    if (i === 0 || i === 3 || i === 4 || i === 6) this.tone(t, 120, 38, 0.2, 'sine', 0.65, m);
+    if (i === 4) {
+      this.noise(t, 0.15, 0.25, 'bandpass', 1500, m);
+      this.tone(t, 200, 100, 0.1, 'triangle', 0.14, m);
+    }
+    this.noise(t, 0.03, 0.06, 'highpass', 7500, m);
   }
 
   // ---------- Efectos nuevos ----------
@@ -487,6 +520,14 @@ class GameAudio {
     const t = this.ctx.currentTime;
     this.tone(t, 420, 160, 0.15, 'sawtooth', 0.07);
     this.noise(t, 0.1, 0.08, 'bandpass', 900);
+  }
+
+  zap() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.35, 0.3, 'highpass', 2500);
+    this.tone(t, 1600, 80, 0.3, 'square', 0.1);
+    this.tone(t + 0.05, 900, 60, 0.25, 'sawtooth', 0.08);
   }
 
   bossDie() {

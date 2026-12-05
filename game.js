@@ -26,6 +26,9 @@ const BOSS_HP = 40;
 const WOLF_HP = 50;
 const KING_HP = 60;
 const TITAN_HP = 70;
+const COLOSSUS_HP = 220; // titán colosal de la etapa 5 (el disparo poderoso quita 2; el núcleo, el doble)
+// Fases del titán: pasa a la 2 con 2/3 de vida y a la 3 (furioso) con 1/3. Cada fase suma ataques y va más rápido.
+const COLOSSUS_PHASES = [null, { gap: 1400, label: 'FASE 1' }, { gap: 1050, label: 'FASE 2' }, { gap: 750, label: 'FASE 3 · FURIOSO' }];
 const ALLY_HP = 8; // vida del aldeano aliado
 const ALLY_DMG = 2; // daño base de su espada (+1 por mejora, máx. 2 mejoras)
 const ALLY_ARMOR = 4; // corazones de armadura que le da un escudo
@@ -117,7 +120,7 @@ const STAGES = {
     ally: true, // una casa guarda a un aldeano con espada que se une a ti
     corrupted: true, // tercer enemigo: hombres corrompidos que atacan a saltos con espada
     villagers: true, // aldeanos buenos que deambulan (y huyen de los zombis)
-    next: null,
+    next: 5,
     theme: {
       sky: 'skyVillage', far: 'hillsVillage', mid: 'townMid', ground: 'cobble', obs: ['barrel', 'crates'], pit: 0x120a0a, clouds: false,
       decor: [
@@ -129,7 +132,15 @@ const STAGES = {
       ],
     },
   },
+  // Etapa final: otra escena (FinalScene). Vista de espaldas, solo la pelea contra el titán colosal.
+  5: {
+    title: 'ETAPA 5\nEl titán',
+    scene: 'final',
+    music: 'final',
+    next: null,
+  },
 };
+const sceneFor = (stage) => STAGES[stage].scene || 'game'; // escena que juega cada etapa
 
 // Misión opcional: mentor enjaulado + guardián (zona sin agujeros ni rocas alrededor de CAGE_X)
 const CAGE_X = 5600;
@@ -199,6 +210,11 @@ class BootScene extends Phaser.Scene {
       walk(`vill${v}-walk`, `vill${v}`, 6);
       this.anims.create({ key: `vill${v}-wave`, frames: [{ key: `vill${v}w` }, { key: `vill${v}0` }], frameRate: 3, repeat: -1 });
     });
+    // Etapa 5: niño y amigo de espaldas
+    this.anims.create({ key: 'kidb-walk', frames: seq(['kidB0', 'kidB1', 'kidB2', 'kidB3']), frameRate: 8, repeat: -1 });
+    this.anims.create({ key: 'kidb-walk-a', frames: seq(['kidB0A', 'kidB1A', 'kidB2A', 'kidB3A']), frameRate: 8, repeat: -1 });
+    this.anims.create({ key: 'allyb-walk', frames: seq(['allyB0', 'allyB1', 'allyB0', 'allyB2']), frameRate: 8, repeat: -1 });
+    this.anims.create({ key: 'allyb-walk-a', frames: seq(['allyBA0', 'allyBA1', 'allyBA0', 'allyBA2']), frameRate: 8, repeat: -1 });
     this.anims.create({ key: 'bird-fly', frames: seq(['zbird0', 'zbird1', 'zbird2', 'zbird1']), frameRate: 8, repeat: -1 });
     this.scene.start('title');
   }
@@ -210,7 +226,7 @@ class TitleScene extends Phaser.Scene {
     super('title');
   }
 
-  // Menú: MODO COMPLETO (etapas 1 → 3 seguidas, conservando poderes) o ELEGIR ETAPA (una sola, desde cero).
+  // Menú: MODO COMPLETO (etapas 1 → 5 seguidas, conservando poderes) o ELEGIR ETAPA (una sola, desde cero).
   create() {
     // La imagen es 1200x670: se ajusta al ancho (800x447) y queda centrada arriba, con el menú debajo
     this.add.image(W / 2, 262, 'cover').setDisplaySize(W, Math.round((W * 670) / 1200));
@@ -236,7 +252,7 @@ class TitleScene extends Phaser.Scene {
     const nStages = Object.keys(STAGES).length;
     this.stageOpts = Object.keys(STAGES).map((k, i) => {
       const name = STAGES[k].title.split('\n')[1];
-      const t = this.add.text(W / 2 + (i - (nStages - 1) / 2) * 195, 540, `ETAPA ${k} · ${name}`, small).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const t = this.add.text(W / 2 + (i - (nStages - 1) / 2) * 152, 540, `${k} · ${name}`, small).setOrigin(0.5).setInteractive({ useHandCursor: true });
       t.on('pointerover', () => {
         this.stageIdx = i;
         this.refresh();
@@ -244,7 +260,7 @@ class TitleScene extends Phaser.Scene {
       t.on('pointerdown', () => this.start(i + 1, 'single'));
       return t;
     });
-    this.desc = this.add.text(W / 2, 540, 'Las 3 etapas seguidas, conservando tus poderes', small).setOrigin(0.5);
+    this.desc = this.add.text(W / 2, 540, 'Las 5 etapas seguidas, conservando tus poderes', small).setOrigin(0.5);
     this.hint = this.add.text(W / 2, 566, '', { fontSize: '13px', color: '#78909c' }).setOrigin(0.5);
     this.add
       .text(W / 2, 588, '← → / A D mover   W / Z saltar   ↑ puertas y baúles   ESPACIO / X / J magia (↑ ↓ apuntan)   SHIFT turbo   Q onda   M sonido', {
@@ -258,7 +274,7 @@ class TitleScene extends Phaser.Scene {
     ['RIGHT', 'D'].forEach((k) => kb.on('keydown-' + k, () => this.move(1)));
     ['ENTER', 'SPACE'].forEach((k) => kb.on('keydown-' + k, () => this.confirm()));
     ['UP', 'ESC'].forEach((k) => kb.on('keydown-' + k, () => this.back()));
-    ['ONE', 'TWO', 'THREE', 'FOUR'].forEach((k, i) => kb.on('keydown-' + k, () => this.start(i + 1, 'single'))); // atajo: etapa directa
+    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((k, i) => kb.on('keydown-' + k, () => this.start(i + 1, 'single'))); // atajo: etapa directa
   }
 
   setMain(i) {
@@ -297,14 +313,14 @@ class TitleScene extends Phaser.Scene {
     const showStages = this.mainIdx === 1; // al seleccionar "elegir etapa" se muestran las etapas
     this.stageOpts.forEach((t, i) => t.setVisible(showStages).setColor(inStages && i === this.stageIdx ? '#ffee58' : showStages && i === this.stageIdx ? '#cfd8dc' : '#78909c').setScale(inStages && i === this.stageIdx ? 1.12 : 1));
     this.desc.setVisible(!showStages);
-    this.hint.setText(inStages ? '← →  elegir etapa     ENTER  empezar     ↑ / ESC  volver     (o pulsa 1 a 4)' : '← →  elegir     ENTER / ESPACIO  aceptar     (o haz clic)');
+    this.hint.setText(inStages ? '← →  elegir etapa     ENTER  empezar     ↑ / ESC  volver     (o pulsa 1 a 5)' : '← →  elegir     ENTER / ESPACIO  aceptar     (o haz clic)');
   }
 
   start(stage, mode) {
     if (this.started) return;
     this.started = true;
     sfx.resume();
-    this.scene.start('game', { stage, carry: null, mode });
+    this.scene.start(sceneFor(stage), { stage, carry: null, mode });
   }
 }
 
@@ -521,7 +537,10 @@ class GameScene extends Phaser.Scene {
       })
     );
     const goNext = () => {
-      if (this.state === 'won' && this.cfg.next && this.mode === 'full') this.scene.restart({ stage: this.cfg.next, carry: this.nextCarry, mode: 'full' });
+      if (this.state !== 'won' || !this.cfg.next || this.mode !== 'full') return;
+      const data = { stage: this.cfg.next, carry: this.nextCarry, mode: 'full' };
+      if (sceneFor(this.cfg.next) === 'game') this.scene.restart(data);
+      else this.scene.start(sceneFor(this.cfg.next), data);
     };
     this.input.keyboard.on('keydown-ENTER', goNext);
     this.input.keyboard.on('keydown-SPACE', goNext);
@@ -2065,7 +2084,6 @@ class GameScene extends Phaser.Scene {
     const t = time - b.modeStart;
     const en = b.enraged;
     const setMode = (m) => this.setBossMode(m, time);
-    const grounded = b.body.touching.down || b.body.blocked.down;
     const L = ARENA_L + 170;
     const R = ARENA_R - 170;
     if (b.mode !== 'slam' && b.mode !== 'sweep' && b.mode !== 'summon') b.setFlipX(dx > 0); // el sprite original mira a la izquierda
@@ -2079,15 +2097,13 @@ class GameScene extends Phaser.Scene {
       }
       return;
     }
-    if (this.offTrunk(b, dir)) return;
-
+    // El titán NO choca con los troncos (ver startBoss): es tan grande que pasa por encima. Antes saltaba
+    // contra ellos y quedaba atrapado entre troncos y plataformas.
     switch (b.mode) {
       case 'stalk': {
         let v = Math.abs(dx) < 170 ? 0 : dir * (en ? 105 : 78);
         if ((b.x < L && v < 0) || (b.x > R && v > 0)) v = 0;
-        const sideBlocked = b.body.blocked.left || b.body.blocked.right || b.body.touching.left || b.body.touching.right;
-        if (v && sideBlocked && grounded) b.setVelocity(dir * 240, -700); // salta los troncos
-        else b.setVelocityX(v);
+        b.setVelocityX(v);
         if (v) b.anims.play('titan-walk', true);
         else {
           b.anims.stop();
@@ -2899,7 +2915,7 @@ class GameScene extends Phaser.Scene {
     this.boss = b;
 
     this.groundZones.forEach((zone) => this.physics.add.collider(b, zone));
-    this.physics.add.collider(b, this.pillars); // los troncos de la arena frenan al lobo
+    if (this.cfg.boss !== 'titan') this.physics.add.collider(b, this.pillars); // los troncos frenan al lobo y al rey gorila; el titán pasa por encima
     // Sprite suelto + grupo: Phaser entrega primero el sprite, así que no asumimos el orden
     this.physics.add.overlap(b, this.bolts, (x, y) => this.hitBoss(x === b ? y : x));
     this.physics.add.overlap(this.player, b, () => {
@@ -3124,7 +3140,7 @@ class GameScene extends Phaser.Scene {
     const stats = `Zombis derrotados: ${this.kills}\nTiempo: ${mm}:${ss}`;
     const full = this.mode === 'full';
     const last = !this.cfg.next;
-    if (full && !last) this.nextCarry = { armorHp: this.armorHp, weaponLevel: this.weaponLevel, hasShockwave: this.hasShockwave, mentorSaved: this.mentorDone || this.mentorSaved }; // se arrastra aunque la etapa actual no tenga mentor
+    if (full && !last) this.nextCarry = { armorHp: this.armorHp, weaponLevel: this.weaponLevel, hasShockwave: this.hasShockwave, mentorSaved: this.mentorDone || this.mentorSaved, allyArmor: !!(this.ally && this.ally.active && this.ally.armor > 0) }; // se arrastra aunque la etapa actual no tenga mentor
     const mentorLine = this.cfg.mentor ? `\nMentor rescatado: ${this.mentorDone ? '✓ (Onda de choque)' : '✗'}` : '';
     const footer = full && !last ? 'Pulsa ESPACIO para continuar\n(R repetir la etapa · T menú)' : full ? 'R volver a empezar · T menú' : 'R repetir la etapa · T volver al menú';
     if (full && last) this.banner('¡JUEGO COMPLETADO!', '#ffee58', `${stats}\n\n${footer}`);
@@ -3146,6 +3162,977 @@ class GameScene extends Phaser.Scene {
   }
 }
 
+// ---------- Etapa 5: el titán colosal ----------
+// Escena propia: el niño y su amigo se ven de espaldas, abajo; el titán está al fondo, enorme, detrás de las ruinas.
+// Los disparos van "hacia el fondo" (suben y se achican). El titán ataca con bolas de fuego (marcas en el suelo),
+// rayos de los ojos (columnas de aviso) y muros de fuego que avanzan por el suelo (hay que saltarlos).
+const FLOOR_Y = 540; // altura de los pies
+const COL_Y = 480; // base del titán (queda tapada por las ruinas)
+const COL_S = 0.85; // escala del titán
+const CORE_Y = COL_Y - 190 * COL_S; // altura del núcleo (punto débil)
+
+class FinalScene extends Phaser.Scene {
+  constructor() {
+    super('final');
+  }
+
+  init(data) {
+    this.stage = (data && data.stage) || 5;
+    this.mode = (data && data.mode) || 'single';
+    this.startCarry = (data && data.carry) || null;
+    this.cfg = STAGES[this.stage];
+  }
+
+  create() {
+    const c = this.startCarry;
+    this.state = 'intro'; // intro | fight | ending | won | lost
+    this.hp = MAX_HP;
+    // Sin carry (ELEGIR ETAPA) aquí no hay casas ni mentor: se empieza con el disparo poderoso y la onda
+    this.armorHp = c ? c.armorHp : 0;
+    this.weaponLevel = c ? c.weaponLevel : 1;
+    this.hasShockwave = c ? c.hasShockwave : true;
+    this.allyArmor = !!(c && c.allyArmor);
+    this.shockReadyAt = 0;
+    this.lastShot = 0;
+    this.castUntil = 0;
+    this.invulnerable = false;
+    this.knockUntil = 0;
+    this.shots = [];
+    this.hazards = [];
+    this.fx = new Set(); // proyectiles/avisos del titán, para limpiarlos al terminar
+    this.warnCols = [];
+    this.heart = null;
+    this.nextHeart = 0;
+    this.enraged = false; // fase 3
+    this.phase = 1;
+    this.guarding = false;
+    this.atk = { busy: false, next: 0, last: '' };
+    this.colHp = COLOSSUS_HP;
+    this.t0 = this.time.now;
+
+    this.physics.world.setBounds(0, 0, W, H);
+    this.add.image(0, 0, 'finalSky').setOrigin(0).setDepth(-20);
+    this.dawn = this.add.rectangle(0, 0, W, H, 0xffab40, 0).setOrigin(0).setDepth(-19); // amanecer al vencer
+    this.buildColossus();
+    this.add.image(0, 330, 'finalRuins').setOrigin(0).setDepth(-5);
+    this.add.image(0, 480, 'finalFloor').setOrigin(0).setDepth(-4);
+
+    // Suelo
+    const floor = this.add.zone(W / 2, FLOOR_Y + 30, W, 60);
+    this.physics.add.existing(floor, true);
+
+    // Jugador y amigo, de espaldas
+    const A = this.armorHp > 0 ? 'A' : '';
+    this.player = this.physics.add.sprite(330, FLOOR_Y - 45, 'kidB0' + A).setScale(1.4).setDepth(5).setCollideWorldBounds(true);
+    this.player.body.setSize(22, 60).setOffset(15, 4);
+    this.physics.add.collider(this.player, floor);
+    this.ally = this.add.sprite(470, FLOOR_Y - 45, this.allyArmor ? 'allyBA0' : 'allyB0').setScale(1.4).setDepth(4);
+    this.ally.nextAtk = 0;
+    this.ally.jumping = false;
+
+    // Controles
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.keys = this.input.keyboard.addKeys('W,A,D,Z,SPACE,X,J,Q');
+    const kb = this.input.keyboard;
+    ['SPACE', 'ENTER', 'X'].forEach((k) => kb.on('keydown-' + k, () => this.advanceDialog()));
+    this.input.on('pointerdown', () => {
+      sfx.resume();
+      this.advanceDialog();
+    });
+    kb.on('keydown-R', () => {
+      if (this.state === 'lost') this.scene.restart({ stage: this.stage, carry: this.startCarry, mode: this.mode });
+      else if (this.state === 'won') {
+        if (this.mode === 'full') this.scene.start('game', { stage: 1, carry: null, mode: 'full' });
+        else this.scene.restart({ stage: this.stage, carry: null, mode: this.mode });
+      }
+    });
+    ['T', 'ESC'].forEach((k) =>
+      kb.on('keydown-' + k, () => {
+        if (this.state === 'won' || this.state === 'lost') {
+          sfx.stopMusic();
+          this.scene.start('title');
+        }
+      })
+    );
+    kb.on('keydown-M', () => sfx.toggleMute());
+    kb.on('keydown', () => sfx.resume());
+
+    this.buildHud();
+    sfx.stopMusic();
+    this.startIntro();
+  }
+
+  // ---------- Titán colosal: contenedor con torso, núcleo, manos, cabeza y ojos ----------
+  buildColossus() {
+    const C = this.add.container(400, COL_Y).setScale(COL_S).setDepth(-10);
+    this.body5 = this.add.image(0, 0, 'colBody').setOrigin(0.5, 1);
+    this.core = this.add.image(0, -190, 'colCore');
+    this.handL = this.add.image(-265, -250, 'colHand').setOrigin(0.5, 0.3).setFlipX(true);
+    this.handR = this.add.image(265, -250, 'colHand').setOrigin(0.5, 0.3);
+    this.head = this.add.image(0, -320, 'colHead').setOrigin(0.5, 1);
+    this.eyes = [this.add.image(-28, -414, 'colEye'), this.add.image(28, -414, 'colEye')];
+    C.add([this.body5, this.core, this.handL, this.handR, this.head, ...this.eyes]);
+    this.colossus = C;
+    this.colParts = [this.body5, this.head, this.handL, this.handR];
+    this.handOff = { l: 0, r: 0, lx: 0, rx: 0 }; // desplazamiento de las manos (lo animan los ataques)
+    this.colTarget = 400;
+    this.tweens.add({ targets: this.core, scale: 1.12, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  mouthPos() {
+    return { x: this.colossus.x, y: this.colossus.y - 365 * COL_S };
+  }
+
+  eyePos() {
+    return { x: this.colossus.x, y: this.colossus.y - 414 * COL_S };
+  }
+
+  fighting() {
+    return this.state === 'fight';
+  }
+
+  track(obj) {
+    this.fx.add(obj);
+    obj.once('destroy', () => {
+      this.fx.delete(obj);
+      this.tweens.killTweensOf(obj); // sus tweens infinitos (giro, parpadeo) no deben seguir vivos
+    });
+    return obj;
+  }
+
+  // ---------- HUD ----------
+  buildHud() {
+    const style = { fontSize: '22px', color: '#ffffff', stroke: '#000000', strokeThickness: 4 };
+    const hud = (o) => o.setScrollFactor(0).setDepth(100);
+    this.hpText = hud(this.add.text(16, 14, '', { ...style, color: '#ff5252' }));
+    this.armorText = hud(this.add.text(16, 14, '', { ...style, color: '#64b5f6' }));
+    this.weaponText = hud(this.add.text(16, 44, this.weaponLevel ? '★ Disparo poderoso' : '', { ...style, fontSize: '18px', color: '#ffd54f' }));
+    this.powerText = hud(this.add.text(16, 70, '', { ...style, fontSize: '18px', color: '#80deea' })).setVisible(this.hasShockwave);
+    this.bossUi = [
+      hud(this.add.rectangle(W / 2 - 200, 52, 400, 14, 0x000000, 0.6).setOrigin(0)),
+      hud(this.add.text(W / 2, 30, 'TITÁN COLOSAL · FASE 1', { ...style, fontSize: '16px', color: '#ff8a80' }).setOrigin(0.5, 0)),
+    ];
+    this.bossBar = hud(this.add.rectangle(W / 2 - 200, 52, 400, 14, 0xd50000).setOrigin(0)).setDepth(101);
+    this.bossUi.push(this.bossBar);
+    this.bossUi.forEach((o) => o.setVisible(false));
+    this.refreshHud();
+  }
+
+  refreshHud() {
+    const hp = Math.max(this.hp, 0);
+    this.hpText.setText('♥'.repeat(hp) + '♡'.repeat(MAX_HP - hp));
+    this.armorText.setText('♥'.repeat(Math.max(this.armorHp, 0))).setPosition(this.hpText.x + this.hpText.width + 6, 14);
+  }
+
+  toast(text, color = '#ffffff', ms = 2000, y = 120) {
+    const t = this.add.text(W / 2, y, text, { fontSize: '28px', color, stroke: '#000000', strokeThickness: 6, align: 'center' }).setOrigin(0.5).setDepth(150);
+    this.tweens.add({ targets: t, alpha: 0, delay: ms, duration: 500, onComplete: () => t.destroy() });
+  }
+
+  burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const size = Phaser.Math.Between(4, 9);
+      const piece = this.add.rectangle(x, y, size, size, color).setDepth(10);
+      const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const d = Phaser.Math.Between(30, 130);
+      this.tweens.add({ targets: piece, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 30, alpha: 0, duration: Phaser.Math.Between(350, 800), onComplete: () => piece.destroy() });
+    }
+  }
+
+  banner(title, color, lines) {
+    this.add.text(W / 2, H / 2 - 40, title + '\n' + lines, { fontSize: '28px', color, align: 'center', stroke: '#000000', strokeThickness: 6, lineSpacing: 10 }).setOrigin(0.5).setDepth(200);
+  }
+
+  // ---------- Conversación ----------
+  // lines: [hablante, texto]. Avanza con ESPACIO / ENTER / X / clic o solo, tras unos segundos.
+  playDialog(lines, onEnd) {
+    this.dlg = { lines, i: -1, onEnd, objs: [], timer: null };
+    this.advanceDialog(true);
+  }
+
+  advanceDialog(force = false) {
+    const d = this.dlg;
+    if (!d || (!force && this.time.now < d.readyAt)) return;
+    d.objs.forEach((o) => o.destroy());
+    if (d.timer) d.timer.remove();
+    if (d.talk) d.talk.remove();
+    this.head.setTexture('colHead');
+    d.i++;
+    if (d.i >= d.lines.length) {
+      this.dlg = null;
+      d.onEnd();
+      return;
+    }
+    const [who, text] = d.lines[d.i];
+    const colors = { 'TITÁN': ['#ff8a80', 0xff5252], Gaspar: ['#80deea', 0x4dd0e1], Amigo: ['#ffe082', 0xffca28] };
+    const [tc, bc] = colors[who];
+    const box = this.add.rectangle(W / 2, H - 38, 700, 64, 0x000000, 0.8).setStrokeStyle(2, bc).setDepth(180);
+    const name = this.add.text(W / 2 - 338, H - 66, who, { fontSize: '15px', color: tc }).setDepth(181);
+    const body = this.add.text(W / 2 - 338, H - 48, text, { fontSize: '18px', color: '#ffffff' }).setDepth(181);
+    const hint = this.add.text(W / 2 + 340, H - 14, 'ESPACIO ▶', { fontSize: '11px', color: '#90a4ae' }).setOrigin(1, 1).setDepth(181);
+    d.objs = [box, name, body, hint];
+    d.readyAt = this.time.now + 350; // evita saltarse dos líneas de un toque
+    d.timer = this.time.delayedCall(3600, () => this.advanceDialog(true));
+    // quien habla se mueve un poco (el titán abre y cierra la boca)
+    if (who === 'TITÁN') {
+      d.talk = this.time.addEvent({ delay: 160, repeat: 14, callback: () => this.head.setTexture(this.head.texture.key === 'colHead' ? 'colHeadOpen' : 'colHead') });
+      this.cameras.main.shake(200, 0.004);
+    } else {
+      d.talk = null;
+      if (who === 'Gaspar') this.player.setVelocityY(-200); // saltito (es un cuerpo con física: no se anima con tween)
+      else this.tweens.add({ targets: this.ally, y: this.ally.y - 10, duration: 120, yoyo: true, repeat: 1 });
+    }
+  }
+
+  // ---------- Intro: el titán se alza detrás de las ruinas y habla ----------
+  startIntro() {
+    this.colossus.y = COL_Y + 420;
+    this.eyes.forEach((e) => e.setAlpha(0));
+    this.cameras.main.fadeIn(900);
+    sfx.wind();
+    this.toast(this.cfg.title, '#ffffff', 1800, 200);
+    this.time.delayedCall(1200, () => {
+      this.cameras.main.shake(2800, 0.006);
+      [0, 900, 1800].forEach((ms) => this.time.delayedCall(ms, () => sfx.thud()));
+      this.tweens.add({ targets: this.colossus, y: COL_Y, duration: 2800, ease: 'Sine.easeOut' });
+    });
+    this.time.delayedCall(4200, () => {
+      this.tweens.add({ targets: this.eyes, alpha: 1, duration: 400 });
+      sfx.roar();
+      this.cameras.main.shake(400, 0.01);
+    });
+    this.time.delayedCall(5000, () =>
+      this.playDialog(
+        [
+          ['TITÁN', 'Así que ustedes son los que vencieron a mis guardianes...'],
+          ['TITÁN', 'Yo soy el TITÁN COLOSAL. ¡Este mundo ya es mío!'],
+          ['Gaspar', '¡No! Vinimos a salvar el mundo.'],
+          ['Amigo', '¡Y no estamos solos: nos tenemos el uno al otro!'],
+          ['TITÁN', 'Entonces arderán junto con él. ¡JA, JA, JA!'],
+        ],
+        () => this.startFight()
+      )
+    );
+  }
+
+  startFight() {
+    this.state = 'fight';
+    sfx.startMusic('final');
+    sfx.bossAlert();
+    this.bossUi.forEach((o) => o.setVisible(true));
+    this.toast('¡A LUCHAR!', '#ff8a80', 1200);
+    this.atk.next = this.time.now + 1800;
+    this.nextHeart = this.time.now + 15000;
+    const help = this.add
+      .text(W / 2, 150, '← → mover   W / Z / ↑ saltar   ESPACIO / X / J magia hacia el titán' + (this.hasShockwave ? '   Q onda' : '') + '\nApunta al núcleo morado: ¡hace el doble de daño!', {
+        fontSize: '15px', color: '#ffffff', stroke: '#000000', strokeThickness: 4, align: 'center',
+      })
+      .setOrigin(0.5).setDepth(100);
+    this.tweens.add({ targets: help, alpha: 0, delay: 6000, duration: 800, onComplete: () => help.destroy() });
+  }
+
+  // ---------- Bucle principal ----------
+  update(time, delta) {
+    const dt = delta / 1000;
+    this.updateColossusPose(time, dt);
+    this.updateShots(dt);
+    if (this.state === 'intro') {
+      this.player.setVelocityX(0);
+      return;
+    }
+    if (this.state !== 'fight') return;
+    this.updatePlayer(time);
+    this.updateAlly(time, dt);
+    this.updateAttacks(time);
+    this.updateHazards(time);
+    this.updateHeart(time);
+    this.updatePower(time);
+  }
+
+  updatePlayer(time) {
+    const p = this.player;
+    const k = this.keys;
+    const cur = this.cursors;
+    const JD = Phaser.Input.Keyboard.JustDown;
+    const left = cur.left.isDown || k.A.isDown;
+    const right = cur.right.isDown || k.D.isDown;
+    const onGround = p.body.blocked.down || p.body.touching.down;
+    if (time > this.knockUntil) p.setVelocityX(left ? -PLAYER_SPEED : right ? PLAYER_SPEED : 0);
+    if ((JD(k.W) || JD(k.Z) || JD(cur.up)) && onGround) {
+      p.setVelocityY(-JUMP_SPEED);
+      sfx.jump();
+    }
+    if ((k.SPACE.isDown || k.X.isDown || k.J.isDown) && time - this.lastShot > SHOT_COOLDOWN) {
+      this.lastShot = time;
+      this.shoot();
+    }
+    const A = this.armorHp > 0 ? 'A' : '';
+    if (time < this.castUntil) {
+      p.anims.stop();
+      p.setTexture('kidBCast' + A);
+    } else if (!onGround) {
+      p.anims.stop();
+      p.setTexture('kidBJump' + A);
+    } else if (left || right) p.anims.play(A ? 'kidb-walk-a' : 'kidb-walk', true);
+    else {
+      p.anims.stop();
+      p.setTexture('kidB0' + A);
+    }
+  }
+
+  // Disparo hacia el fondo: sube y se achica; al llegar a la altura del núcleo, golpea si está delante del titán
+  shoot() {
+    const p = this.player;
+    const power = this.weaponLevel > 0;
+    const img = this.add.image(p.x + 17, p.y - 42, power ? 'boltPower' : 'bolt').setRotation(-Math.PI / 2).setScale(1.3).setDepth(6);
+    this.shots.push({ img, y0: img.y, dmg: power ? 2 : 1, crit: true, done: false });
+    if (power) sfx.shootPower();
+    else sfx.shoot();
+    this.castUntil = this.time.now + 180;
+  }
+
+  updateShots(dt) {
+    this.shots = this.shots.filter((s) => {
+      const img = s.img;
+      img.y -= 560 * dt;
+      const k = Phaser.Math.Clamp((s.y0 - img.y) / (s.y0 - CORE_Y), 0, 1.4);
+      img.setScale(Math.max(0.25, 1.3 - 0.8 * k));
+      if (!s.done && img.y <= CORE_Y) {
+        s.done = true;
+        if (this.state === 'fight' && this.resolveShot(s)) {
+          img.destroy();
+          return false;
+        }
+      }
+      if (img.y < 140) {
+        img.destroy();
+        return false;
+      }
+      img.setAlpha(img.y < 230 ? 0.5 : 1);
+      return true;
+    });
+  }
+
+  // true si el disparo chocó (con el titán o con sus manos)
+  resolveShot(s) {
+    const dx = Math.abs(s.img.x - this.colossus.x);
+    if (dx > 150) return false; // pasó de largo
+    if (this.guarding) {
+      this.burst(s.img.x, s.img.y, 0xb0bec5, 5);
+      sfx.armorHit();
+      return true;
+    }
+    const crit = s.crit && dx < 40;
+    this.burst(s.img.x, s.img.y, crit ? 0xe040fb : 0xffffff, crit ? 10 : 4);
+    this.damageColossus(crit ? s.dmg * 2 : s.dmg);
+    return true;
+  }
+
+  damageColossus(n) {
+    if (this.state !== 'fight') return;
+    this.colHp -= n;
+    this.colParts.forEach((o) => o.setTintFill(0xffffff));
+    this.time.delayedCall(60, () => this.state === 'fight' && this.colParts.forEach((o) => (this.enraged ? o.setTint(0xffb3b3) : o.clearTint())));
+    this.bossBar.width = Math.max(0, 400 * (this.colHp / COLOSSUS_HP));
+    sfx.hit();
+    if (this.colHp <= 0) return this.killColossus();
+    const phase = this.colHp <= COLOSSUS_HP / 3 ? 3 : this.colHp <= (COLOSSUS_HP * 2) / 3 ? 2 : 1;
+    if (phase > this.phase) this.setPhase(phase);
+  }
+
+  // Cambio de fase: ruge, tiembla todo, cambia de aspecto y descansa un momento antes de usar sus ataques nuevos
+  setPhase(n) {
+    this.phase = n;
+    this.enraged = n >= 3;
+    this.bossUi[1].setText('TITÁN COLOSAL · ' + COLOSSUS_PHASES[n].label);
+    sfx.roar();
+    this.time.delayedCall(250, () => sfx.roar());
+    this.cameras.main.shake(900, 0.015);
+    this.cameras.main.flash(200, 255, 80, 80);
+    this.burst(this.colossus.x, CORE_Y, 0xd500f9, 20);
+    if (n === 2) {
+      this.toast('¡FASE 2!\nEl titán despierta nuevos poderes', '#ffab40', 1800);
+      this.eyes.forEach((e) => e.setScale(1.2));
+      this.core.setTint(0xff9100);
+    } else {
+      this.toast('¡FASE 3!\n¡EL TITÁN ESTÁ FURIOSO!', '#ff5252', 1800);
+      this.eyes.forEach((e) => e.setScale(1.45));
+      this.core.setTint(0xff1744);
+      this.colParts.forEach((o) => o.setTint(0xffb3b3));
+    }
+    if (!this.atk.busy) this.atk.next = Math.max(this.atk.next, this.time.now + 1500);
+  }
+
+  // ---------- Pose del titán: se balancea, deriva de lado a lado y mueve las manos ----------
+  updateColossusPose(time, dt) {
+    const C = this.colossus;
+    if (this.state === 'fight') {
+      const speed = [0, 42, 58, 75][this.phase];
+      if (Math.abs(C.x - this.colTarget) < 4) this.colTarget = Phaser.Math.Between(230, 570);
+      C.x += Math.sign(this.colTarget - C.x) * Math.min(speed * dt, Math.abs(this.colTarget - C.x));
+    }
+    const bob = Math.sin(time / 500) * 6;
+    this.head.y = -320 + Math.sin(time / 700) * 4;
+    this.eyes.forEach((e) => (e.y = this.head.y - 94));
+    this.handL.setPosition(-265 + this.handOff.lx, -250 + this.handOff.l + bob);
+    this.handR.setPosition(265 + this.handOff.rx, -250 + this.handOff.r - bob);
+  }
+
+  // ---------- Ataques del titán ----------
+  updateAttacks(time) {
+    if (this.atk.busy || time < this.atk.next) return;
+    const pool = {
+      1: ['fire', 'lightning', 'firewall', 'fire', 'lightning', 'guard'],
+      2: ['fire', 'lightning', 'firewall', 'laser', 'laser', 'meteor', 'meteor', 'guard', 'combo'],
+      3: ['fire', 'lightning', 'firewall', 'laser', 'meteor', 'smash', 'smash', 'combo', 'combo', 'guard'],
+    }[this.phase];
+    let move;
+    do move = Phaser.Math.RND.pick(pool);
+    while (move === this.atk.last);
+    this.atk.last = move;
+    this.atk.busy = true;
+    const done = () => {
+      this.atk.busy = false;
+      this.atk.next = this.time.now + COLOSSUS_PHASES[this.phase].gap;
+    };
+    if (move === 'fire') this.attackFire(done);
+    else if (move === 'lightning') this.attackLightning(done);
+    else if (move === 'firewall') this.attackFirewall(done);
+    else if (move === 'guard') this.attackGuard(done);
+    else if (move === 'laser') this.attackLaser(done);
+    else if (move === 'meteor') this.attackMeteor(done);
+    else if (move === 'smash') this.attackSmash(done);
+    else this.attackFire(() => (this.fighting() ? this.attackLightning(done) : done()));
+  }
+
+  // Abre la boca y escupe bolas de fuego que caen donde marca el suelo (la primera, donde estás tú)
+  attackFire(done) {
+    const en = this.enraged;
+    const n = [0, 3, 4, 5][this.phase];
+    const gap = [0, 320, 270, 220][this.phase];
+    this.head.setTexture('colHeadOpen');
+    sfx.roar();
+    this.cameras.main.shake(250, 0.005);
+    this.time.delayedCall(en ? 450 : 650, () => {
+      if (!this.fighting()) return done();
+      for (let i = 0; i < n; i++) {
+        this.time.delayedCall(i * gap, () => {
+          if (!this.fighting()) return;
+          const tx = i === 0 ? this.player.x : this.player.x + Phaser.Math.Between(-280, 280);
+          this.launchFireball(Phaser.Math.Clamp(tx, 40, W - 40));
+        });
+      }
+      this.time.delayedCall(n * gap + 200, () => {
+        this.head.setTexture('colHead');
+        done();
+      });
+    });
+  }
+
+  launchFireball(tx) {
+    const m = this.mouthPos();
+    const mark = this.track(this.add.ellipse(tx, FLOOR_Y + 2, 100, 24, 0xff3d00, 0.3).setStrokeStyle(3, 0xff6e40).setDepth(-3).setScale(0.3));
+    this.tweens.add({ targets: mark, scale: 1, duration: 1000 });
+    const fb = this.track(this.add.image(m.x, m.y, 'fireball').setScale(0.3).setDepth(6));
+    this.tweens.add({ targets: fb, angle: 360, duration: 500, repeat: -1 });
+    sfx.bossShot();
+    this.tweens.add({
+      targets: fb, x: tx, y: FLOOR_Y - 20, scale: 1.8, duration: 1050, ease: 'Quad.easeIn',
+      onComplete: () => {
+        fb.destroy();
+        mark.destroy();
+        this.fireImpact(tx);
+      },
+    });
+  }
+
+  fireImpact(tx) {
+    if (!this.fighting()) return;
+    this.burst(tx, FLOOR_Y - 20, 0xff6d00, 14);
+    this.burst(tx, FLOOR_Y - 20, 0xffd600, 6);
+    this.cameras.main.shake(150, 0.006);
+    sfx.thud();
+    const p = this.player;
+    if (Math.abs(p.x - tx) < 58 && p.body.bottom > FLOOR_Y - 60) this.damagePlayer(1, tx);
+    // quedan llamas un momento: no te quedes encima
+    const flame = this.track(this.add.image(tx, FLOOR_Y - 10, 'fireball').setScale(1.3, 0.7).setDepth(3));
+    this.tweens.add({ targets: flame, scaleY: 0.9, duration: 110, yoyo: true, repeat: -1 });
+    this.hazards.push({ x: tx, until: this.time.now + 1000, img: flame });
+  }
+
+  updateHazards(time) {
+    const p = this.player;
+    this.hazards = this.hazards.filter((h) => {
+      if (time > h.until) {
+        this.tweens.add({ targets: h.img, alpha: 0, duration: 200, onComplete: () => h.img.destroy() });
+        return false;
+      }
+      if (Math.abs(p.x - h.x) < 34 && p.body.bottom > FLOOR_Y - 14) this.damagePlayer(1, h.x);
+      return true;
+    });
+  }
+
+  // Le brillan los ojos y marca columnas en el suelo (una donde estás); luego caen rayos en ellas
+  attackLightning(done) {
+    const n = [0, 3, 4, 5][this.phase];
+    const warn = [0, 1050, 900, 780][this.phase];
+    this.eyes.forEach((e) => e.setTint(0xffff00));
+    sfx.charge();
+    const xs = [Phaser.Math.Clamp(this.player.x, 30, W - 30)];
+    for (let tries = 0; xs.length < n && tries < 200; tries++) {
+      const x = Phaser.Math.Between(40, W - 40);
+      if (xs.every((o) => Math.abs(o - x) > 120)) xs.push(x);
+    }
+    this.warnCols = xs;
+    const e = this.eyePos();
+    const warns = xs.map((x) => {
+      const g = this.track(this.add.graphics().setDepth(2));
+      g.lineStyle(2, 0xffee58, 0.35).lineBetween(e.x, e.y, x, FLOOR_Y);
+      g.fillStyle(0xffee58, 0.35).fillEllipse(x, FLOOR_Y + 2, 70, 18);
+      this.tweens.add({ targets: g, alpha: 0.3, duration: 120, yoyo: true, repeat: -1 });
+      return g;
+    });
+    this.time.delayedCall(warn, () => {
+      warns.forEach((g) => g.destroy());
+      this.warnCols = [];
+      this.eyes.forEach((ey) => ey.clearTint());
+      if (!this.fighting()) return done();
+      sfx.zap();
+      this.cameras.main.flash(120, 255, 255, 200);
+      const from = this.eyePos();
+      xs.forEach((x) => this.drawLightning(from, x));
+      const p = this.player;
+      const hitX = xs.find((x) => Math.abs(p.x - x) < 36);
+      if (hitX !== undefined) this.damagePlayer(2, hitX);
+      this.time.delayedCall(450, done);
+    });
+  }
+
+  drawLightning(from, x) {
+    const g = this.add.graphics().setDepth(7);
+    const pts = [];
+    const steps = 9;
+    for (let i = 0; i <= steps; i++) {
+      const k = i / steps;
+      const jitter = i === 0 || i === steps ? 0 : Phaser.Math.Between(-16, 16);
+      pts.push({ x: from.x + (x - from.x) * k + jitter, y: from.y + (FLOOR_Y - from.y) * k });
+    }
+    g.lineStyle(12, 0xfff59d, 0.45).strokePoints(pts);
+    g.lineStyle(4, 0xffffff, 1).strokePoints(pts);
+    this.burst(x, FLOOR_Y - 10, 0xfff59d, 8);
+    this.tweens.add({ targets: g, alpha: 0, duration: 300, onComplete: () => g.destroy() });
+  }
+
+  // Alza las manos y golpea el suelo: un muro de fuego avanza hacia ti (sáltalo)
+  attackFirewall(done) {
+    const en = this.enraged;
+    sfx.roar();
+    this.tweens.add({
+      targets: this.handOff, l: -130, r: -130, duration: en ? 450 : 700, ease: 'Sine.easeOut',
+      onComplete: () => {
+        if (!this.fighting()) return done();
+        this.tweens.add({
+          targets: this.handOff, l: 150, r: 150, duration: 160, ease: 'Quad.easeIn',
+          onComplete: () => {
+            if (!this.fighting()) return done();
+            this.cameras.main.shake(400, 0.015);
+            sfx.thud();
+            sfx.crash();
+            this.fireWave();
+            if (this.phase >= 2) this.time.delayedCall(this.phase >= 3 ? 650 : 900, () => this.fighting() && this.fireWave());
+            this.tweens.add({ targets: this.handOff, l: 0, r: 0, duration: 500, delay: 300 });
+            this.time.delayedCall(this.phase >= 2 ? 1900 : 1200, done);
+          },
+        });
+      },
+    });
+  }
+
+  fireWave() {
+    const g = this.track(this.add.graphics().setDepth(3));
+    let checked = false;
+    this.tweens.addCounter({
+      from: 0, to: 1, duration: 1100, ease: 'Quad.easeIn',
+      onUpdate: (tw) => {
+        if (!g.active) return;
+        const v = tw.getValue();
+        const y = 405 + v * (FLOOR_Y + 30 - 405);
+        const th = 6 + v * 36;
+        g.clear();
+        g.fillStyle(0xff3d00, 0.55).fillRect(0, y - th, W, th);
+        g.fillStyle(0xffab00, 0.85).fillRect(0, y - th * 0.45, W, th * 0.45);
+        g.fillStyle(0xff6d00, 0.8);
+        for (let x = 0; x < W; x += 40) g.fillTriangle(x, y - th, x + 20, y - th * 1.9, x + 40, y - th);
+        if (!checked && y >= FLOOR_Y) {
+          checked = true;
+          if (this.fighting() && this.player.body.bottom > FLOOR_Y - 26) this.damagePlayer(2, this.player.x + 1);
+        }
+      },
+      onComplete: () => this.tweens.add({ targets: g, alpha: 0, duration: 200, onComplete: () => g.destroy() }),
+    });
+    this.time.delayedCall(880, () => this.allyJump());
+  }
+
+  // Fase 2+: rayo láser de los ojos que barre el suelo de un lado al otro (sáltalo cuando pase por debajo)
+  attackLaser(done) {
+    const ph = this.phase;
+    const fromLeft = Math.random() < 0.5;
+    const x0 = fromLeft ? -30 : W + 30;
+    const x1 = W - x0;
+    this.eyes.forEach((e) => e.setTint(0xff1744));
+    sfx.charge();
+    const warn = this.track(this.add.ellipse(fromLeft ? 30 : W - 30, FLOOR_Y + 2, 70, 20, 0xff1744, 0.5).setDepth(-3));
+    this.tweens.add({ targets: warn, alpha: 0.15, duration: 110, yoyo: true, repeat: -1 });
+    const arrow = this.track(this.add.text(fromLeft ? 30 : W - 30, FLOOR_Y - 60, fromLeft ? '→' : '←', { fontSize: '34px', color: '#ff5252', stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5).setDepth(9));
+    this.time.delayedCall(800, () => {
+      warn.destroy();
+      arrow.destroy();
+      if (!this.fighting()) return done();
+      const g = this.track(this.add.graphics().setDepth(6));
+      const sweep = (from, to, onEnd) => {
+        sfx.zap();
+        this.tweens.addCounter({
+          from, to, duration: ph >= 3 ? 1300 : 1700, ease: 'Sine.easeInOut',
+          onUpdate: (tw) => {
+            if (!g.active) return;
+            const x = tw.getValue();
+            const e = this.eyePos();
+            g.clear();
+            g.lineStyle(14, 0xff1744, 0.35).lineBetween(e.x, e.y, x, FLOOR_Y - 4);
+            g.lineStyle(4, 0xffcdd2, 1).lineBetween(e.x, e.y, x, FLOOR_Y - 4);
+            g.fillStyle(0xff5252, 0.8).fillEllipse(x, FLOOR_Y - 2, 46, 14);
+            g.fillStyle(0xffff8d, 1).fillEllipse(x, FLOOR_Y - 4, 18, 8);
+            if (Math.random() < 0.3) this.burst(x, FLOOR_Y - 6, 0xff8a65, 1);
+            const p = this.player;
+            if (this.fighting() && Math.abs(p.x - x) < 26 && p.body.bottom > FLOOR_Y - 30) this.damagePlayer(2, x);
+          },
+          onComplete: onEnd,
+        });
+      };
+      const finish = () => {
+        g.destroy();
+        this.eyes.forEach((e) => e.clearTint());
+        this.time.delayedCall(300, done);
+      };
+      // en la fase 3 vuelve de regreso
+      sweep(x0, x1, () => (ph >= 3 && this.fighting() ? this.time.delayedCall(250, () => sweep(x1, x0, finish)) : finish()));
+    });
+  }
+
+  // Fase 2+: alza los brazos y llueven meteoros (sombras en el suelo avisan dónde caen; cada tercero va hacia ti)
+  attackMeteor(done) {
+    const ph = this.phase;
+    const n = ph >= 3 ? 12 : 8;
+    const gap = ph >= 3 ? 230 : 300;
+    sfx.roar();
+    this.tweens.add({ targets: this.handOff, l: -150, r: -150, duration: 500, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: this.dawn, alpha: 0.12, duration: 400, yoyo: true, hold: n * gap }); // el cielo se enrojece
+    this.dawn.setFillStyle(0xff1744);
+    for (let i = 0; i < n; i++) {
+      this.time.delayedCall(500 + i * gap, () => {
+        if (!this.fighting()) return;
+        const x = i % 3 === 0 ? Phaser.Math.Clamp(this.player.x + Phaser.Math.Between(-30, 30), 30, W - 30) : Phaser.Math.Between(30, W - 30);
+        this.dropMeteor(x);
+      });
+    }
+    this.time.delayedCall(500 + n * gap + 900, () => {
+      this.tweens.add({ targets: this.handOff, l: 0, r: 0, duration: 400 });
+      this.dawn.setFillStyle(0xffab40);
+      done();
+    });
+  }
+
+  dropMeteor(x) {
+    const mark = this.track(this.add.ellipse(x, FLOOR_Y + 2, 80, 20, 0x000000, 0.45).setDepth(-3).setScale(0.3));
+    this.tweens.add({ targets: mark, scale: 1, duration: 750 });
+    const m = this.track(this.add.image(x + Phaser.Math.Between(-60, 60), -40, 'fireball').setTint(0xa1887f).setScale(1.1).setDepth(6));
+    this.tweens.add({ targets: m, angle: 360, duration: 400, repeat: -1 });
+    this.tweens.add({
+      targets: m, x, y: FLOOR_Y - 16, duration: 750, ease: 'Quad.easeIn',
+      onComplete: () => {
+        m.destroy();
+        mark.destroy();
+        if (!this.fighting()) return;
+        this.burst(x, FLOOR_Y - 14, 0x8d6e63, 10);
+        this.burst(x, FLOOR_Y - 14, 0xff6d00, 5);
+        this.cameras.main.shake(100, 0.005);
+        sfx.rockBreak();
+        const p = this.player;
+        if (Math.abs(p.x - x) < 42 && p.body.bottom > FLOOR_Y - 50) this.damagePlayer(1, x);
+      },
+    });
+  }
+
+  // Fase 3: una mano gigante (en primer plano) te persigue con su sombra y aplasta; hay que salir corriendo
+  attackSmash(done) {
+    const shadow = this.track(this.add.ellipse(this.player.x, FLOOR_Y + 2, 170, 34, 0x000000, 0.5).setDepth(-3));
+    const hand = this.track(this.add.image(this.player.x, -170, 'colHand').setScale(1.5).setDepth(8).setFlipY(false));
+    sfx.roar();
+    this.tweens.add({ targets: this.handOff, r: -200, duration: 400 }); // la mano del titán "sale" hacia nosotros
+    const follow = this.time.addEvent({
+      delay: 16, repeat: 80, // ~1.3 s siguiéndote (un poco más lenta que tú)
+      callback: () => {
+        if (!shadow.active) return;
+        const dx = this.player.x - shadow.x;
+        shadow.x += Math.sign(dx) * Math.min(3.2, Math.abs(dx));
+        hand.x = shadow.x;
+      },
+    });
+    this.time.delayedCall(1350, () => {
+      follow.remove();
+      if (!this.fighting()) return done();
+      this.tweens.add({ targets: shadow, alpha: 0.8, duration: 90, yoyo: true, repeat: 2 }); // se fija: ¡corre!
+      this.time.delayedCall(450, () => {
+        if (!this.fighting()) return done();
+        this.tweens.add({
+          targets: hand, y: FLOOR_Y - 110, duration: 140, ease: 'Quad.easeIn',
+          onComplete: () => {
+            if (!this.fighting()) return done();
+            this.cameras.main.shake(350, 0.02);
+            sfx.thud();
+            sfx.crash();
+            this.burst(hand.x, FLOOR_Y - 10, 0x6d4c41, 16);
+            const p = this.player;
+            if (Math.abs(p.x - hand.x) < 95) this.damagePlayer(2, hand.x);
+            this.tweens.add({
+              targets: [hand, shadow], alpha: 0, delay: 450, duration: 300,
+              onComplete: () => {
+                hand.destroy();
+                shadow.destroy();
+              },
+            });
+            this.tweens.add({ targets: this.handOff, r: 0, duration: 400, delay: 400 });
+            this.time.delayedCall(900, done);
+          },
+        });
+      });
+    });
+  }
+
+  // Se cubre el núcleo con las manos: los disparos rebotan (la onda Q sí lo atraviesa)
+  attackGuard(done) {
+    this.tweens.add({
+      targets: this.handOff, lx: 220, rx: -220, l: 30, r: 30, duration: 350, ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.guarding = true;
+        if (this.phase >= 2) [0, 600].forEach((ms) => this.time.delayedCall(ms + 300, () => this.fighting() && this.launchFireball(Phaser.Math.Clamp(this.player.x, 40, W - 40))));
+        this.time.delayedCall(1800, () => {
+          this.guarding = false;
+          this.tweens.add({ targets: this.handOff, lx: 0, rx: 0, l: 0, r: 0, duration: 350, onComplete: done });
+        });
+      },
+    });
+  }
+
+  // ---------- Amigo: te sigue, esquiva los rayos, salta los muros de fuego y lanza tajos de espada ----------
+  updateAlly(time, dt) {
+    const a = this.ally;
+    const p = this.player;
+    let tx = p.x + (p.x < W / 2 ? 110 : -110);
+    const danger = this.warnCols.find((x) => Math.abs(tx - x) < 50);
+    if (danger !== undefined) tx = danger + (tx < danger ? -70 : 70);
+    tx = Phaser.Math.Clamp(tx, 40, W - 40);
+    const dx = tx - a.x;
+    const walking = Math.abs(dx) > 6;
+    if (walking) a.x += Math.sign(dx) * Math.min(200 * dt, Math.abs(dx));
+    const pre = this.allyArmor ? 'allyBA' : 'allyB';
+    if (time < a.atkUntil) a.setTexture(this.allyArmor ? 'allyBAAtk' : 'allyBAtk');
+    else if (walking && !a.jumping) a.anims.play(this.allyArmor ? 'allyb-walk-a' : 'allyb-walk', true);
+    else {
+      a.anims.stop();
+      a.setTexture(pre + '0');
+    }
+    if (time > a.nextAtk) {
+      a.nextAtk = time + Phaser.Math.Between(2200, 3000);
+      a.anims.stop();
+      a.atkUntil = time + 300;
+      const img = this.add.image(a.x + 10, a.y - 50, 'slash').setRotation(-Math.PI / 2).setTint(0xffe082).setScale(1.2).setDepth(6);
+      this.shots.push({ img, y0: img.y, dmg: 1, crit: false, done: false });
+      sfx.slash();
+    }
+  }
+
+  allyJump() {
+    const a = this.ally;
+    if (a.jumping || this.state !== 'fight') return;
+    a.jumping = true;
+    a.anims.stop();
+    this.tweens.add({ targets: a, y: FLOOR_Y - 45 - 100, duration: 280, yoyo: true, ease: 'Quad.easeOut', onComplete: () => (a.jumping = false) });
+  }
+
+  // ---------- Corazones que caen del cielo (si te falta vida) ----------
+  updateHeart(time) {
+    const p = this.player;
+    if (!this.heart && time > this.nextHeart && this.hp < MAX_HP) {
+      this.nextHeart = time + 16000;
+      const x = Phaser.Math.Between(60, W - 60);
+      const h = this.track(this.add.image(x, -20, 'skyHeart').setDepth(5).setScale(1.3));
+      this.tweens.add({ targets: h, y: FLOOR_Y - 16, duration: 2600, ease: 'Sine.easeIn' });
+      this.tweens.add({ targets: h, alpha: 0.4, duration: 250, yoyo: true, repeat: -1, delay: 9000 });
+      this.time.delayedCall(12000, () => {
+        if (this.heart === h) {
+          h.destroy();
+          this.heart = null;
+        }
+      });
+      this.heart = h;
+    }
+    const h = this.heart;
+    if (h && Math.abs(p.x - h.x) < 34 && Math.abs(p.y - h.y) < 60 && this.hp < MAX_HP) {
+      this.hp++;
+      this.refreshHud();
+      sfx.heal();
+      this.burst(h.x, h.y, 0xff8a80, 8);
+      h.destroy();
+      this.heart = null;
+    }
+  }
+
+  // ---------- Onda de choque (Q): un rayo que atraviesa la guardia del titán ----------
+  updatePower(time) {
+    const pressed = Phaser.Input.Keyboard.JustDown(this.keys.Q);
+    if (!this.hasShockwave) return;
+    if (pressed && time >= this.shockReadyAt) this.castShockwave(time);
+    const left = this.shockReadyAt - time;
+    if (left > 0) this.powerText.setText(`◎ Onda (Q): ${(left / 1000).toFixed(1)}s`).setColor('#90a4ae');
+    else this.powerText.setText('◎ Onda (Q): ¡LISTA!').setColor('#80deea');
+  }
+
+  castShockwave(time) {
+    this.shockReadyAt = time + SHOCK_COOLDOWN;
+    const p = this.player;
+    sfx.shockwave();
+    this.cameras.main.shake(250, 0.008);
+    const ring = this.add.graphics().setDepth(8);
+    this.tweens.addCounter({
+      from: 0, to: 1, duration: 380,
+      onUpdate: (tw) => {
+        const v = tw.getValue();
+        ring.clear();
+        ring.fillStyle(0x4dd0e1, 0.22 * (1 - v)).fillCircle(p.x, p.y, SHOCK_RADIUS * v);
+        ring.lineStyle(10 * (1 - v) + 2, 0x80deea, 1 - v).strokeCircle(p.x, p.y, SHOCK_RADIUS * v);
+      },
+      onComplete: () => ring.destroy(),
+    });
+    // apaga las llamas cercanas
+    this.hazards.forEach((h) => {
+      if (Math.abs(h.x - p.x) < SHOCK_RADIUS) h.until = 0;
+    });
+    // rayo hasta el titán
+    const beam = this.add.graphics().setDepth(7);
+    beam.lineStyle(16, 0x80deea, 0.5).lineBetween(p.x, p.y - 40, this.colossus.x, CORE_Y);
+    beam.lineStyle(5, 0xffffff, 1).lineBetween(p.x, p.y - 40, this.colossus.x, CORE_Y);
+    this.tweens.add({ targets: beam, alpha: 0, duration: 400, onComplete: () => beam.destroy() });
+    this.burst(this.colossus.x, CORE_Y, 0x80deea, 12);
+    this.damageColossus(5);
+  }
+
+  // ---------- Daño al jugador ----------
+  damagePlayer(dmg, srcX) {
+    if (this.invulnerable || this.state !== 'fight') return;
+    const p = this.player;
+    let rest = dmg;
+    if (this.armorHp > 0) {
+      const absorbed = Math.min(this.armorHp, rest);
+      this.armorHp -= absorbed;
+      rest -= absorbed;
+      if (this.armorHp === 0) {
+        sfx.armorBreak();
+        this.burst(p.x, p.y - 20, 0xb0bec5, 12);
+        this.toast('¡Se rompió la armadura!', '#90caf9', 1200, 200);
+      }
+    }
+    this.hp -= rest;
+    this.refreshHud();
+    if (this.hp <= 0) return this.loseStage();
+    if (rest === 0) sfx.armorHit();
+    else sfx.hurt();
+    this.invulnerable = true;
+    const dir = Math.sign(p.x - srcX) || 1;
+    p.setVelocity(dir * 280, -240);
+    this.knockUntil = this.time.now + 250;
+    this.tweens.add({ targets: p, alpha: 0.3, duration: 100, yoyo: true, repeat: 5 });
+    this.time.delayedCall(1200, () => {
+      this.invulnerable = false;
+      p.setAlpha(1);
+    });
+  }
+
+  clearAttacks() {
+    [...this.fx].forEach((o) => o.destroy());
+    this.hazards.forEach((h) => h.img.destroy());
+    this.hazards = [];
+    this.warnCols = [];
+    this.shots.forEach((s) => s.img.destroy());
+    this.shots = [];
+    if (this.heart) this.heart.destroy();
+    this.heart = null;
+  }
+
+  stopActors() {
+    this.player.setVelocity(0, 0);
+    this.player.anims.stop();
+    this.ally.anims.stop();
+  }
+
+  loseStage() {
+    this.state = 'lost';
+    this.clearAttacks();
+    this.stopActors();
+    sfx.stopMusic();
+    sfx.lose();
+    this.player.setTint(0xff5252).setAlpha(1);
+    this.head.setTexture('colHeadOpen');
+    this.banner('GAME OVER', '#ff8a80', 'El titán ganó esta vez...\nPulsa R para reintentar\nT para volver al menú');
+  }
+
+  // ---------- Victoria: el titán se derrumba, amanece y el mundo está a salvo ----------
+  killColossus() {
+    this.state = 'ending';
+    this.clearAttacks();
+    this.stopActors();
+    this.player.setTexture('kidB0' + (this.armorHp > 0 ? 'A' : ''));
+    this.bossUi.forEach((o) => o.setVisible(false));
+    sfx.stopMusic();
+    sfx.bossDie();
+    this.head.setTexture('colHeadOpen');
+    this.colParts.forEach((o) => o.setTint(0xff8a80));
+    this.cameras.main.shake(3000, 0.012);
+    this.core.destroy();
+    for (let i = 0; i < 8; i++) {
+      this.time.delayedCall(i * 300, () => {
+        this.burst(this.colossus.x + Phaser.Math.Between(-200, 200), Phaser.Math.Between(120, 400), Phaser.Math.RND.pick([0xd500f9, 0x6a1b9a, 0xff6d00]), 16);
+        sfx.thud();
+      });
+    }
+    this.tweens.add({ targets: this.eyes, alpha: 0, duration: 1500 });
+    this.tweens.add({ targets: this.colossus, y: COL_Y + 520, duration: 3200, delay: 600, ease: 'Sine.easeIn' });
+    this.tweens.killTweensOf(this.dawn); // pudo morir durante la lluvia de meteoros (cielo rojo)
+    this.dawn.setFillStyle(0xffab40).setAlpha(0);
+    this.tweens.add({ targets: this.dawn, alpha: 0.4, duration: 4000, delay: 1500 });
+    this.time.delayedCall(4200, () => {
+      sfx.win();
+      this.playDialog(
+        [
+          ['Gaspar', '¡Lo logramos! ¡El titán cayó!'],
+          ['Amigo', '¡Mira, está amaneciendo! El mundo está a salvo.'],
+        ],
+        () => this.winStage()
+      );
+    });
+  }
+
+  winStage() {
+    this.state = 'won';
+    const secs = Math.round((this.time.now - this.t0) / 1000);
+    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+    const ss = String(secs % 60).padStart(2, '0');
+    const footer = this.mode === 'full' ? 'R volver a empezar · T menú' : 'R repetir la etapa · T volver al menú';
+    const title = this.mode === 'full' ? '¡SALVASTE EL MUNDO!\n¡JUEGO COMPLETADO!' : '¡SALVASTE EL MUNDO!';
+    this.banner(title, '#ffee58', `Tiempo: ${mm}:${ss}\n\n${footer}`);
+  }
+}
+
 window.__game = new Phaser.Game({ // expuesto para poder depurar desde la consola del navegador
   type: Phaser.AUTO,
   width: W,
@@ -3153,5 +4140,5 @@ window.__game = new Phaser.Game({ // expuesto para poder depurar desde la consol
   backgroundColor: '#0b1026',
   physics: { default: 'arcade', arcade: { gravity: { y: 1200 } } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, GameScene],
+  scene: [BootScene, TitleScene, GameScene, FinalScene],
 });
